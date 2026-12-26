@@ -1,0 +1,56 @@
+# CppJava2Dex
+
+A native C++ Java-to-DEX compiler and Android build pipeline, designed to compile Android Java source directly into valid DEX files without a JDK, Gradle, or Java-based compiler at runtime — and to power real-time Java code intelligence in an Android IDE through the same native frontend.
+
+> **Status**: Stage 1 (research & architecture) complete; Stage 2 (CI differential infrastructure) in progress. No compiler binary is produced locally — see [AGENTS.md](AGENTS.md) for mandatory environment restrictions.
+
+## Architecture at a glance
+
+```
+Java sources + Maven/AAR deps
+  → tree-sitter-java incremental parse (C, MIT)
+  → C++ AST + symbol/type resolution + semantic analysis
+  → typed IR + desugaring + register allocation
+  → native DEX serializer (canonical sorted ids, checksums, debug info)
+  → classes.dex[, classes2.dex, ...]
+
+The frontend + sema layer is reused independently for LSP/JNI code intelligence.
+```
+
+Full design: [docs/02-architecture.md](docs/02-architecture.md) and [docs/03-pipeline.md](docs/03-pipeline.md).
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/01-research.md](docs/01-research.md) | Java 7/8/11/17 specs, DEX/ART, desugaring, Maven/AAR, incremental, JNI, library survey |
+| [docs/02-architecture.md](docs/02-architecture.md) | Modules and responsibilities |
+| [docs/03-pipeline.md](docs/03-pipeline.md) | Data flow, pass order, cancellation, determinism |
+| [docs/04-dependencies.md](docs/04-dependencies.md) | License/portability/Android evaluation and selections |
+| [docs/05-dex-strategy.md](docs/05-dex-strategy.md) | DEX layout, instructions, registers, exceptions, checksums, multidex |
+| [docs/06-jni-design.md](docs/06-jni-design.md) | Java/Kotlin API and native bridge |
+| [docs/07-incremental-strategy.md](docs/07-incremental-strategy.md) | Hashing, dependency graph, caches, memory budget |
+| [docs/08-lsp-design.md](docs/08-lsp-design.md) | IDE/LSP capabilities on the shared frontend |
+| [docs/09-ci-differential-strategy.md](docs/09-ci-differential-strategy.md) | Three-job differential CI and artifact policy |
+| [docs/10-roadmap.md](docs/10-roadmap.md) | Milestones, feature matrix, known discrepancies |
+| [AGENTS.md](AGENTS.md) | **Mandatory CI-only compilation rules for agents** |
+
+## CI workflows
+
+- `.github/workflows/static-checks.yml` — toolchain-independent validation (safe to replicate locally with Python).
+- `.github/workflows/differential.yml` — Job A (reference `javac` + `d8`), Job B (native C++ compiler), Job C (structural/binary/semantic differential report + verification).
+- `.github/workflows/frontend.yml` — Milestone 1 C++ frontend build and fixture-driven tests.
+
+All toolchain setup and compilation occur **only** in GitHub Actions. Publish the repository to GitHub from Source Control to execute the workflows; then inspect Actions logs and downloaded artifacts to drive each iteration.
+
+## Local (toolchain-independent) checks
+
+```sh
+python3 tools/ci_iteration.py --check
+python3 tools/verify_dex.py <path/to/classes.dex>
+python3 tools/diff_dex.py <reference.dex> <native.dex> --json report.json --md report.md
+```
+
+## License
+
+Project sources: Apache-2.0 (see `LICENSE`). Third-party notices: `THIRD_PARTY_NOTICES.md`.

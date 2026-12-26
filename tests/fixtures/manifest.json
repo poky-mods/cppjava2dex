@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "description": "Shared Java source fixtures compiled by both the official reference (javac + d8) and the native C++ compiler.",
+  "defaults": {
+    "min_api": 24,
+    "classpath": [],
+    "d8_flags": [],
+    "javac_flags": ["-g", "-parameters"]
+  },
+  "groups": [
+    {
+      "name": "core",
+      "release": 8,
+      "min_api": 24,
+      "sources": [
+        "tests/fixtures/core/Shapes.java",
+        "tests/fixtures/core/Generics.java",
+        "tests/fixtures/core/Annotations.java",
+        "tests/fixtures/core/Enums.java",
+        "tests/fixtures/core/ControlFlow.java",
+        "tests/fixtures/core/Nested.java",
+        "tests/fixtures/core/ArraysAndCollections.java",
+        "tests/fixtures/core/Inheritance.java",
+        "tests/fixtures/core/AccessModifiers.java",
+        "tests/fixtures/core/Initialization.java"
+      ],
+      "expected_classes": [
+        "com.cj2d.fixtures.core.Shapes",
+        "com.cj2d.fixtures.core.Shapes$Drawable",
+        "com.cj2d.fixtures.core.Shapes$Circle",
+        "com.cj2d.fixtures.core.Shapes$Square",
+        "com.cj2d.fixtures.core.Generics",
+        "com.cj2d.fixtures.core.Generics$Box",
+        "com.cj2d.fixtures.core.Generics$NumberBox",
+        "com.cj2d.fixtures.core.Annotations",
+        "com.cj2d.fixtures.core.Annotations$Marker",
+        "com.cj2d.fixtures.core.Annotations$Named",
+        "com.cj2d.fixtures.core.Color",
+        "com.cj2d.fixtures.core.ControlFlow",
+        "com.cj2d.fixtures.core.Nested",
+        "com.cj2d.fixtures.core.Nested$StaticNested",
+        "com.cj2d.fixtures.core.Nested$Inner",
+        "com.cj2d.fixtures.core.Nested$1",
+        "com.cj2d.fixtures.core.ArraysAndCollections",
+        "com.cj2d.fixtures.core.Inheritance",
+        "com.cj2d.fixtures.core.AccessModifiers",
+        "com.cj2d.fixtures.core.Initialization"
+      ],
+      "runtime_entry": "com.cj2d.fixtures.core.ControlFlow"
+    },
+    {
+      "name": "java7",
+      "release": 7,
+      "min_api": 24,
+      "sources": [
+        "tests/fixtures/java7/Java7Features.java"
+      ],
+      "expected_classes": [
+        "com.cj2d.fixtures.j7.Java7Features",
+        "com.cj2d.fixtures.j7.Java7Features$CloseableResource"
+      ],
+      "runtime_entry": "com.cj2d.fixtures.j7.Java7Features"
+    },
+    {
+      "name": "java8",
+      "release": 8,
+      "min_api": 24,
+      "sources": [
+        "tests/fixtures/java8/Java8Features.java",
+        "tests/fixtures/java8/AndroidApiUsage.java"
+      ],
+      "expected_classes": [
+        "com.cj2d.fixtures.j8.Tag",
+        "com.cj2d.fixtures.j8.Tags",
+        "com.cj2d.fixtures.j8.Java8Features",
+        "com.cj2d.fixtures.j8.Java8Features$NamedTask",
+        "com.cj2d.fixtures.j8.Java8Features$DefaultOps",
+        "com.cj2d.fixtures.j8.Java8Features$Impl",
+        "com.cj2d.fixtures.j8.AndroidApiUsage"
+      ],
+      "runtime_entry": "com.cj2d.fixtures.j8.Java8Features"
+    },
+    {
+      "name": "java11",
+      "release": 11,
+      "min_api": 24,
+      "sources": [
+        "tests/fixtures/java11/Java11Features.java"
+      ],
+      "expected_classes": [
+        "com.cj2d.fixtures.j11.Java11Features",
+        "com.cj2d.fixtures.j11.Java11Features$PrivateInterface",
+        "com.cj2d.fixtures.j11.Java11Features$1"
+      ],
+      "runtime_entry": "com.cj2d.fixtures.j11.Java11Features"
+    },
+    {
+      "name": "java17",
+      "release": 17,
+      "min_api": 35,
+      "sources": [
+        "tests/fixtures/java17/Java17Features.java"
+      ],
+      "expected_classes": [
+        "com.cj2d.fixtures.j17.Java17Features",
+        "com.cj2d.fixtures.j17.Java17Features$Point",
+        "com.cj2d.fixtures.j17.Java17Features$Shape",
+        "com.cj2d.fixtures.j17.Java17Features$Circle",
+        "com.cj2d.fixtures.j17.Java17Features$Square"
+      ],
+      "runtime_entry": "com.cj2d.fixtures.j17.Java17Features"
+    }
+  ],
+  "negative_groups": [
+    {
+      "name": "negative",
+      "release": 8,
+      "sources": [
+        "tests/fixtures/negative/UndefinedSymbol.java",
+        "tests/fixtures/negative/BadArguments.java",
+        "tests/fixtures/negative/MissingImport.java",
+        "tests/fixtures/negative/TypeMismatch.java",
+        "tests/fixtures/negative/FinalOverride.java"
+      ],
+      "expected_diagnostics": [
+        { "file": "tests/fixtures/negative/UndefinedSymbol.java", "code": "UNDEFINED_SYMBOL" },
+        { "file": "tests/fixtures/negative/BadArguments.java", "code": "ARGUMENT_COUNT" },
+        { "file": "tests/fixtures/negative/MissingImport.java", "code": "UNDEFINED_SYMBOL" },
+        { "file": "tests/fixtures/negative/TypeMismatch.java", "code": "TYPE_MISMATCH" },
+        { "file": "tests/fixtures/negative/FinalOverride.java", "code": "FINAL_OVERRIDE" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+name: Static Checks (toolchain-independent)
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    name: Fixtures, docs, Python tools and workflow integrity
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PyYAML for workflow validation only
+        run: python3 -m pip install --no-cache-dir pyyaml
+
+      - name: Run static checks
+        run: python3 tools/ci_iteration.py --check
+
+      - name: Verify DEX tool self-tests
+        run: python3 tools/dex_inspect.py --self-test
