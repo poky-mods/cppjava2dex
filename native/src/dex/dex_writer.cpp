@@ -352,8 +352,8 @@ struct Builder {
                     push(static_cast<uint16_t>(0x13 | (in.dst << 8)));
                     push(static_cast<uint16_t>(v & 0xffff));
                 } else {
-                    push(static_cast<uint16_t>(0x14 | (in.dst << 8)));
-                    push(0);
+                    // const (format 31i): 1 opcode unit + 2 literal units.
+                    push(static_cast<uint16_t>(0x15 | (in.dst << 8)));
                     push(static_cast<uint16_t>(v & 0xffff));
                     push(static_cast<uint16_t>((static_cast<uint32_t>(v) >> 16) & 0xffff));
                 }
@@ -485,12 +485,13 @@ struct Builder {
             }
             case ir::Op::Goto: {
                 int32_t d = branch_delta;
-                if (d >= -32768 && d <= 32767) {
-                    push(0x28);
+                if (d >= -8 && d <= 7) {
+                    push(static_cast<uint16_t>(0x28 | ((d & 0xf) << 8)));
+                } else if (d >= -32768 && d <= 32767) {
+                    push(0x2a);
                     push(static_cast<uint16_t>(d & 0xffff));
                 } else {
-                    push(0x2a);
-                    push(0);
+                    push(0x2b);
                     push(static_cast<uint16_t>(d & 0xffff));
                     push(static_cast<uint16_t>((static_cast<uint32_t>(d) >> 16) & 0xffff));
                 }

@@ -132,10 +132,67 @@ TypeChecker::TypeChecker(SymbolTable& symbols, DiagnosticEngine& diag)
     : symbols_(symbols), diag_(diag) {}
 
 void TypeChecker::emit(const AstNode* node, const std::string& code,
-                       const std::string& message) const {
+                       const std::string& message,
+                       std::vector<std::string> details) const {
     diag_.error(node ? node->file : "<unknown>",
                 node ? node->start_line : 1,
-                node ? node->start_column : 1, code, message);
+                node ? node->start_column : 1, code, message, std::move(details));
+}
+
+void TypeChecker::warn(const AstNode* node, const std::string& code,
+                       const std::string& message, const std::string& lint,
+                       std::vector<std::string> details) const {
+    diag_.warning(node ? node->file : "<unknown>",
+                  node ? node->start_line : 1,
+                  node ? node->start_column : 1, code, message, lint, std::move(details));
+}
+
+void TypeChecker::lintWarn(const AstNode* node, const std::string& code,
+                           const std::string& message, const std::string& lint,
+                           std::vector<std::string> details) const {
+    diag_.lintWarning(node ? node->file : "<unknown>",
+                      node ? node->start_line : 1,
+                      node ? node->start_column : 1, code, message, lint, std::move(details));
+}
+
+std::string TypeChecker::formatTypes(const std::vector<TypeRef>& types) {
+    std::string out;
+    for (size_t i = 0; i < types.size(); ++i) {
+        if (i) out += ", ";
+        out += types[i].toString();
+    }
+    return out;
+}
+
+bool TypeChecker::hasDeprecatedAnnotation(const AstNode* mods) {
+    if (!mods) return false;
+    for (const auto& c : mods->children) {
+        if (c->kind != "marker_annotation" && c->kind != "annotation") continue;
+        const AstNode* name = c->fieldByName("name");
+        std::string n = name ? name->text : "";
+        size_t dot = n.rfind('.');
+        if (dot != std::string::npos) n = n.substr(dot + 1);
+        if (n == "Deprecated") return true;
+    }
+    return false;
+}
+
+void TypeChecker::checkDeprecatedType(const AstNode* node, const std::string& resolved) const {
+    const ClassInfo* ci = symbols_.findClass(resolved);
+    if (!ci || !ci->deprecated) return;
+    std::string where = ci->package.empty() ? "<default package>" : ci->package;
+    warn(node, "DEPRECATION", ci->simple_name + " in " + where + " has been deprecated",
+         "deprecation");
+}
+
+void TypeChecker::checkUncheckedAssignment(const AstNode* node, const TypeRef& from,
+                                           const TypeRef& to, const Context& ctx) const {
+    (void)ctx;
+    if (!node || from.unresolved || to.unresolved || from.dimensions || to.dimensions) return;
+    if (to.generic.find('<') == std::string::npos || !from.generic.empty()) return;
+    if (!symbols_.isGenericClass(from.name)) return;
+    lintWarn(node, "UNCHECKED", "unchecked conversion", "unchecked",
+             {"required: " + to.generic, "found:    " + from.name});
 }
 
 bool TypeChecker::isTypeVariable(const std::string& name, const Context& ctx) const {
@@ -157,7 +214,10 @@ void TypeChecker::reportUndefinedType(const AstNode* node, const std::string& ra
     if (base.empty() || isPrimitiveKeyword(base) || base == "var" ||
         isTypeVariable(base, ctx)) return;
     if (symbols_.hasExternalClass(base) || symbols_.findClass(base)) return;
-    emit(node, "UNDEFINED_SYMBOL", "cannot resolve type '" + raw + "'");
+    emit(node, "UNDEFINED_SYMBOL", "cannot find symbol",
+         {"symbol: class " + raw,
+          "location: " + (ctx.class_name.empty() ? "<default package>"
+                                                 : "class " + ctx.class_name)});
 }
 
 TypeRef TypeChecker::resolveType(const AstNode* node, const Context& ctx, bool report) {
@@ -265,7 +325,7 @@ void TypeChecker::collectTypeDecl(const AstNode* decl, const Context& parent,
     if (decl->kind == "interface_declaration") ci.access_flags |= 0x0200 | 0x0400;
     if (decl->kind == "annotation_type_declaration") ci.access_flags |= 0x0200 | 0x2000 | 0x0400;
     if (decl->kind == "enum_declaration") ci.access_flags |= 0x4000;
-    if (decl->kind == "record_declaration") ci.access_flags |= 0x0010 | 0x10000000u;
+    if (decl->kind == "record_declaration") ci.access_flags |= 0x0010;
 
     if (const AstNode* tp = decl->fieldByName("type_parameters")) {
         for (const auto& c : tp->children) {
