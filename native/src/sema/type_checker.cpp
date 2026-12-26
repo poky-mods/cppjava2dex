@@ -3,7 +3,6 @@
 #include "compiler/access_flags.hpp"
 
 #include <algorithm>
-#include <iostream>
 #include <sstream>
 
 namespace cj2d {
@@ -44,10 +43,9 @@ std::string typeText(const AstNode* node) {
         }
     }
     if (node->kind == "scoped_type_identifier") {
-        std::string scope = typeText(node->fieldByName("scope"));
-        std::string name = node->fieldByName("name")
-                         ? node->fieldByName("name")->text : "";
-        return scope.empty() ? name : scope + "." + name;
+        // tree-sitter-java exposes the qualified name as consecutive children
+        // (no 'scope'/'name' fields); the source slice is the exact type name.
+        return node->text;
     }
     if (node->kind == "type_identifier" || node->kind == "identifier") return node->text;
     return node->text;
@@ -283,12 +281,6 @@ TypeRef TypeChecker::resolveType(const AstNode* node, const Context& ctx, bool r
         return result;
     }
     const bool parameterized = hasTypeArguments(node);
-    if (report && raw.find("java.util") != std::string::npos) {
-        std::cerr << "RESOLVE DEBUG: raw=" << raw << " resolved=" << resolved
-                  << " node=" << node->kind << " parameterized=" << parameterized
-                  << " dims=" << dims << " generic=" << symbols_.isGenericClass(resolved)
-                  << std::endl;
-    }
     if (report) {
         checkDeprecatedType(node, resolved);
         if (!parameterized && dims == 0 &&
