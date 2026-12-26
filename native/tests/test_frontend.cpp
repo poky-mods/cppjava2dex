@@ -8,6 +8,7 @@
 #include "compiler/ir.hpp"
 #include "compiler/source_manager.hpp"
 #include "compiler/symbols.hpp"
+#include "sema/type_checker.hpp"
 
 #include <filesystem>
 #include <fstream>
