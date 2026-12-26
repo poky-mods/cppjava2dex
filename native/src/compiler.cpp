@@ -23,6 +23,12 @@ bool isTypeDecl(const std::string& k) {
 
 std::string resolveRelative(const std::string& manifest_path, const std::string& rel) {
     if (rel.empty() || rel[0] == '/') return rel;
+    // Manifest entries are relative to the working directory; only fall back to
+    // manifest-relative paths when no file exists at the working-directory path.
+    {
+        std::ifstream probe(rel);
+        if (probe.good()) return rel;
+    }
     size_t slash = manifest_path.rfind('/');
     if (slash == std::string::npos) return rel;
     return manifest_path.substr(0, slash + 1) + rel;

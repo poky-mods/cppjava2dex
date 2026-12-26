@@ -39,7 +39,8 @@ def main() -> int:
         if args.android_jar:
             cmd += ["--android-jar", str(args.android_jar)]
         data = run_check(cmd, args.out / group["name"] / "check.log")
-        errors = [d for d in data.get("diagnostics", []) if d.get("severity") == "error"]
+        errors = [d for d in data.get("diagnostics", [])
+                  if str(d.get("severity", "")).lower() in ("error", "fatal")]
         ok = data["returncode"] == 0 and not errors and "parse_error" not in data
         summary.append(f"- **{group['name']}**: {'PASS' if ok else 'FAIL'} "
                        f"({len(errors)} errors)")

@@ -5,8 +5,6 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-@Marker
-@Named("annotated-class")
 public class Annotations {
     @Retention(RetentionPolicy.RUNTIME)
     @Target(ElementType.TYPE)
@@ -21,6 +19,7 @@ public class Annotations {
     @Named("field")
     private int count = 7;
 
+    @Marker
     @Named("method")
     public int count(@Named("parameter") int delta) {
         return count + delta;

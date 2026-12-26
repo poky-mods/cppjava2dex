@@ -16,7 +16,7 @@
         "tests/fixtures/core/Shapes.java",
         "tests/fixtures/core/Generics.java",
         "tests/fixtures/core/Annotations.java",
-        "tests/fixtures/core/Enums.java",
+        "tests/fixtures/core/Color.java",
         "tests/fixtures/core/ControlFlow.java",
         "tests/fixtures/core/Nested.java",
         "tests/fixtures/core/ArraysAndCollections.java",

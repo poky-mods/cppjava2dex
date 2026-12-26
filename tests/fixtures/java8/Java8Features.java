@@ -12,7 +12,7 @@ import java.util.function.IntUnaryOperator;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-@Repeatable(Java8Features.Tags.class)
+@Repeatable(Tags.class)
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.TYPE)
 @interface Tag {
