@@ -28,6 +28,9 @@ public:
     void lineColumn(const std::string& id, uint32_t offset,
                     uint32_t& line, uint32_t& column) const;
 
+    // Extract a 1-based source line without its line terminator.
+    bool lineText(const std::string& id, uint32_t line, std::string& out) const;
+
     // Extract a byte range from a source buffer.
     std::string textRange(const std::string& id, uint32_t start, uint32_t end) const;
 

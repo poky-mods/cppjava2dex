@@ -58,6 +58,18 @@ void SourceManager::lineColumn(const std::string& id, uint32_t offset,
     column = offset - buf->line_starts[idx] + 1;
 }
 
+bool SourceManager::lineText(const std::string& id, uint32_t line, std::string& out) const {
+    const SourceBuffer* buf = get(id);
+    if (!buf || line == 0 || line > buf->line_starts.size()) return false;
+    uint32_t start = buf->line_starts[line - 1];
+    uint32_t end = line < buf->line_starts.size() ? buf->line_starts[line] - 1
+                                                  : static_cast<uint32_t>(buf->text.size());
+    // Strip a trailing CR from CRLF line endings.
+    if (end > start && buf->text[end - 1] == '\r') --end;
+    out = buf->text.substr(start, end - start);
+    return true;
+}
+
 std::string SourceManager::textRange(const std::string& id, uint32_t start, uint32_t end) const {
     const SourceBuffer* buf = get(id);
     if (!buf || start > end || end > buf->text.size()) return "";

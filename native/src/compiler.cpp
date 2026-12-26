@@ -98,6 +98,7 @@ bool Compiler::loadManifestGroup(const std::string& manifest_path,
 bool Compiler::parse(const CompileOptions& options) {
     units_.clear();
     diag_.clear();
+    diag_.setSourceManager(&sources_);
     symbols_.loadCoreApi();
     if (!options.android_jar.empty()) {
         symbols_.loadAndroidJar(options.android_jar, diag_);

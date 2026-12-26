@@ -1,5 +1,7 @@
 #include "compiler/diagnostics.hpp"
 
+#include "compiler/source_manager.hpp"
+
 #include <algorithm>
 #include <cstdio>
 #include <sstream>
@@ -41,25 +43,136 @@ std::string jsonEscape(const std::string& s) {
     return out;
 }
 
+std::string prefixFor(Severity s) {
+    switch (s) {
+        case Severity::Info: return "note: ";
+        case Severity::Warning: return "warning: ";
+        case Severity::Error: return "error: ";
+        case Severity::Fatal: return "fatal error: ";
+    }
+    return "error: ";
+}
+
+bool contains(const std::vector<std::string>& v, const std::string& s) {
+    return std::find(v.begin(), v.end(), s) != v.end();
+}
+
+// Mirrors AbstractDiagnosticFormatter.formatSourceLine: tabs are preserved so
+// the caret lines up with the source, and UTF-8 continuation bytes do not add
+// extra columns.
+std::string caretLine(const std::string& line, uint32_t column) {
+    size_t limit = column > 0 ? static_cast<size_t>(column - 1) : 0;
+    std::string pad;
+    for (size_t i = 0; i < line.size() && i < limit; ++i) {
+        unsigned char c = static_cast<unsigned char>(line[i]);
+        if (c == '\t') pad += '\t';
+        else if ((c & 0xC0) != 0x80) pad += ' ';
+    }
+    return pad + "^";
+}
+
 }  // namespace
 
+void DiagnosticEngine::setLint(const std::string& spec) {
+    lint_all_ = false;
+    lint_enabled_.clear();
+    lint_disabled_.clear();
+    if (spec.empty() || spec == "all") {
+        lint_all_ = true;
+        return;
+    }
+    if (spec == "none") return;
+    size_t start = 0;
+    while (start <= spec.size()) {
+        size_t comma = spec.find(',', start);
+        std::string token = spec.substr(start, comma == std::string::npos
+                                                  ? std::string::npos : comma - start);
+        if (!token.empty()) {
+            if (token[0] == '-') {
+                lint_disabled_.push_back(token.substr(1));
+            } else if (token == "all") {
+                lint_all_ = true;
+            } else {
+                lint_enabled_.push_back(token);
+            }
+        }
+        if (comma == std::string::npos) break;
+        start = comma + 1;
+    }
+}
+
+bool DiagnosticEngine::lintEnabled(const std::string& category) const {
+    if (contains(lint_disabled_, category)) return false;
+    if (lint_all_ || contains(lint_enabled_, category)) return true;
+    // javac enables these categories by default.
+    return category == "deprecation" || category == "fallthrough";
+}
+
 void DiagnosticEngine::add(Diagnostic d) {
+    bool is_error = d.severity == Severity::Error || d.severity == Severity::Fatal;
+    if (is_error && errorCount() >= max_errors_) {
+        ++suppressed_errors_;
+        return;
+    }
+    if (d.severity == Severity::Warning && warningCount() >= max_warnings_) {
+        ++suppressed_warnings_;
+        return;
+    }
     diagnostics_.push_back(std::move(d));
 }
 
 void DiagnosticEngine::error(const std::string& file, uint32_t line, uint32_t column,
-                             const std::string& code, const std::string& message) {
-    add({Severity::Error, file, line, column, code, message});
+                             const std::string& code, const std::string& message,
+                             std::vector<std::string> details) {
+    Diagnostic d;
+    d.severity = Severity::Error;
+    d.file = file;
+    d.line = line;
+    d.column = column;
+    d.code = code;
+    d.message = message;
+    d.details = std::move(details);
+    add(std::move(d));
 }
 
 void DiagnosticEngine::warning(const std::string& file, uint32_t line, uint32_t column,
-                               const std::string& code, const std::string& message) {
-    add({Severity::Warning, file, line, column, code, message});
+                               const std::string& code, const std::string& message,
+                               const std::string& lint, std::vector<std::string> details) {
+    Diagnostic d;
+    d.severity = Severity::Warning;
+    d.file = file;
+    d.line = line;
+    d.column = column;
+    d.code = code;
+    d.message = message;
+    d.lint = lint;
+    d.details = std::move(details);
+    add(std::move(d));
+}
+
+void DiagnosticEngine::lintWarning(const std::string& file, uint32_t line, uint32_t column,
+                                   const std::string& code, const std::string& message,
+                                   const std::string& lint, std::vector<std::string> details) {
+    if (!lintEnabled(lint)) {
+        // javac's default summary note for unchecked/rawtypes diagnostics.
+        if (lint == "unchecked" || lint == "rawtypes") ++unchecked_notes_;
+        return;
+    }
+    warning(file, line, column, code, message, lint, std::move(details));
 }
 
 void DiagnosticEngine::info(const std::string& file, uint32_t line, uint32_t column,
-                            const std::string& code, const std::string& message) {
-    add({Severity::Info, file, line, column, code, message});
+                            const std::string& code, const std::string& message,
+                            std::vector<std::string> details) {
+    Diagnostic d;
+    d.severity = Severity::Info;
+    d.file = file;
+    d.line = line;
+    d.column = column;
+    d.code = code;
+    d.message = message;
+    d.details = std::move(details);
+    add(std::move(d));
 }
 
 bool DiagnosticEngine::hasErrors() const {
@@ -78,7 +191,12 @@ size_t DiagnosticEngine::warningCount() const {
         [](const Diagnostic& d) { return d.severity == Severity::Warning; }));
 }
 
-void DiagnosticEngine::clear() { diagnostics_.clear(); }
+void DiagnosticEngine::clear() {
+    diagnostics_.clear();
+    suppressed_errors_ = 0;
+    suppressed_warnings_ = 0;
+    unchecked_notes_ = 0;
+}
 
 std::string DiagnosticEngine::toJson() const {
     std::ostringstream os;
@@ -91,18 +209,87 @@ std::string DiagnosticEngine::toJson() const {
            << "\",\"line\":" << d.line
            << ",\"column\":" << d.column
            << ",\"code\":\"" << jsonEscape(d.code)
-           << "\",\"message\":\"" << jsonEscape(d.message) << "\"}";
+           << "\",\"message\":\"" << jsonEscape(d.message) << '"';
+        if (!d.lint.empty()) os << ",\"lint\":\"" << jsonEscape(d.lint) << '"';
+        if (!d.details.empty()) {
+            os << ",\"details\":[";
+            for (size_t j = 0; j < d.details.size(); ++j) {
+                if (j) os << ',';
+                os << '"' << jsonEscape(d.details[j]) << '"';
+            }
+            os << ']';
+        }
+        os << '}';
     }
     os << "],\"error_count\":" << errorCount()
        << ",\"warning_count\":" << warningCount() << "}";
     return os.str();
 }
 
+std::string DiagnosticEngine::formatDiagnostic(const Diagnostic& d, int depth) const {
+    const bool has_pos = !d.file.empty() && d.line > 0;
+    const std::string loc = has_pos ? d.file + ':' + std::to_string(d.line) + ": " : "";
+    const std::string lint = d.lint.empty() ? "" : "[" + d.lint + "] ";
+    const size_t nl = d.message.find('\n');
+    const std::string summary = nl == std::string::npos ? d.message : d.message.substr(0, nl);
+
+    // javac BasicDiagnosticFormatter: "%f:%l:%_%p%L%m", with the source excerpt
+    // inserted right after the first line of the message (AFTER_SUMMARY).
+    std::string out = loc + prefixFor(d.severity) + lint + summary + '\n';
+    if (show_source_ && has_pos && sources_) {
+        std::string line;
+        if (sources_->lineText(d.file, d.line, line)) {
+            out += line + '\n';
+            if (show_caret_ && d.column > 0) out += caretLine(line, d.column) + '\n';
+        }
+    }
+    if (nl != std::string::npos) {
+        std::string rest = d.message.substr(nl + 1);
+        size_t pos = 0;
+        while (pos <= rest.size()) {
+            size_t end = rest.find('\n', pos);
+            std::string l = rest.substr(pos, end == std::string::npos
+                                                ? std::string::npos : end - pos);
+            out += "  " + l + '\n';
+            if (end == std::string::npos) break;
+            pos = end + 1;
+        }
+    }
+    for (const auto& detail : d.details) {
+        out += "  " + detail + '\n';
+    }
+    if (depth < 4) {
+        for (const auto& note : d.notes) {
+            out += formatDiagnostic(note, depth + 1);
+        }
+    }
+    return out;
+}
+
 std::string DiagnosticEngine::toString() const {
     std::ostringstream os;
     for (const auto& d : diagnostics_) {
-        os << d.file << ':' << d.line << ':' << d.column << ": "
-           << severityToString(d.severity) << " [" << d.code << "] " << d.message << '\n';
+        os << formatDiagnostic(d);
+    }
+    if (errorCount()) {
+        os << errorCount() << (errorCount() == 1 ? " error\n" : " errors\n");
+    }
+    if (warningCount()) {
+        os << warningCount() << (warningCount() == 1 ? " warning\n" : " warnings\n");
+    }
+    if (suppressed_errors_) {
+        os << "Only showing the first " << errorCount() << " errors, of "
+           << (errorCount() + suppressed_errors_)
+           << " total; use -Xmaxerrs if you would like to see more.\n";
+    }
+    if (suppressed_warnings_) {
+        os << "Only showing the first " << warningCount() << " warnings, of "
+           << (warningCount() + suppressed_warnings_)
+           << " total; use -Xmaxwarns if you would like to see more.\n";
+    }
+    if (unchecked_notes_) {
+        os << "Note: Some input files use unchecked or unsafe operations.\n"
+           << "Note: Recompile with -Xlint:unchecked for details.\n";
     }
     return os.str();
 }

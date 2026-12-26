@@ -15,6 +15,7 @@ struct FieldInfo {
     std::string name;
     TypeRef type;
     uint32_t access_flags = 0;
+    bool deprecated = false;
     bool is_static() const { return (access_flags & 0x0008) != 0; }
     bool is_final() const { return (access_flags & 0x0010) != 0; }
 };
@@ -25,6 +26,7 @@ struct MethodInfo {
     TypeRef return_type;
     std::vector<TypeRef> params;
     uint32_t access_flags = 0;
+    bool deprecated = false;
     std::vector<std::string> type_params;
     bool is_static() const { return (access_flags & 0x0008) != 0; }
     bool is_final() const { return (access_flags & 0x0010) != 0; }
@@ -47,6 +49,7 @@ struct ClassInfo {
     std::vector<std::string> permits;
     std::vector<std::string> annotations;
     uint32_t access_flags = 0;
+    bool deprecated = false;
     const AstNode* decl = nullptr;
     std::string file;
     std::vector<FieldInfo> fields;
@@ -77,6 +80,8 @@ public:
     ClassInfo* mutableClass(const std::string& binary_name);
     bool hasExternalClass(const std::string& binary_name) const;
     void addExternalClass(const std::string& binary_name);
+    void addGenericClass(const std::string& binary_name);
+    bool isGenericClass(const std::string& binary_name) const;
     const std::unordered_map<std::string, ClassInfo>& classes() const { return classes_; }
     const std::unordered_set<std::string>& externalClasses() const { return external_classes_; }
 
@@ -85,7 +90,7 @@ public:
     void addExternalField(const std::string& owner, FieldInfo f);
     void addExternalMethod(const std::string& owner, const std::string& name,
                            TypeRef return_type, std::vector<TypeRef> params,
-                           uint32_t flags = 0);
+                           uint32_t flags = 0, bool deprecated = false);
     void addExternalField(const std::string& owner, const std::string& name,
                           TypeRef type, uint32_t flags = 0);
     std::vector<MethodInfo> externalMethods(const std::string& owner) const;
@@ -108,6 +113,7 @@ public:
 private:
     std::unordered_map<std::string, ClassInfo> classes_;
     std::unordered_set<std::string> external_classes_;
+    std::unordered_set<std::string> generic_classes_;
     std::unordered_map<std::string, std::vector<MethodInfo>> external_methods_;
     std::unordered_map<std::string, std::vector<FieldInfo>> external_fields_;
 };

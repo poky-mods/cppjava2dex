@@ -117,14 +117,25 @@ void SymbolTable::addExternalField(const std::string& owner, FieldInfo f) {
     external_fields_[owner].push_back(std::move(f));
 }
 
+void SymbolTable::addGenericClass(const std::string& binary_name) {
+    generic_classes_.insert(binary_name);
+}
+
+bool SymbolTable::isGenericClass(const std::string& binary_name) const {
+    if (generic_classes_.count(binary_name)) return true;
+    const ClassInfo* ci = findClass(binary_name);
+    return ci && !ci->type_params.empty();
+}
+
 void SymbolTable::addExternalMethod(const std::string& owner, const std::string& name,
                                     TypeRef return_type, std::vector<TypeRef> params,
-                                    uint32_t flags) {
+                                    uint32_t flags, bool deprecated) {
     MethodInfo m;
     m.name = name;
     m.return_type = std::move(return_type);
     m.params = std::move(params);
     m.access_flags = flags;
+    m.deprecated = deprecated;
     addExternalMethod(owner, std::move(m));
 }
 
@@ -353,6 +364,17 @@ void SymbolTable::loadCoreApi() {
         "android.app.Activity",
     };
     for (const char* n : core_names) addExternalClass(n);
+    for (const char* n : {
+            "java.lang.Comparable", "java.lang.Iterable", "java.lang.Class",
+            "java.lang.Enum", "java.util.List", "java.util.ArrayList",
+            "java.util.LinkedList", "java.util.Map", "java.util.HashMap",
+            "java.util.TreeMap", "java.util.LinkedHashMap", "java.util.Set",
+            "java.util.HashSet", "java.util.Collection", "java.util.Iterator",
+            "java.util.function.Function", "java.util.function.Supplier",
+            "java.util.function.Predicate", "java.util.function.Consumer",
+            "java.util.function.BiFunction"}) {
+        addGenericClass(n);
+    }
 
     // java.lang.Object
     addExternalMethod("java.lang.Object", m("java.lang.Object", "toString", cls("java.lang.String"), {}));
@@ -454,6 +476,11 @@ void SymbolTable::loadCoreApi() {
         addExternalMethod(owner, "getMessage", cls("java.lang.String"), {});
         addExternalMethod(owner, "toString", cls("java.lang.String"), {});
     }
+    // Deprecated JDK APIs used to exercise javac-style [deprecation] warnings.
+    addExternalMethod("java.lang.Thread", "stop", prim("void"), {}, 0x0001, true);
+    addExternalMethod("java.lang.Thread", "suspend", prim("void"), {}, 0x0001, true);
+    addExternalMethod("java.lang.Thread", "resume", prim("void"), {}, 0x0001, true);
+
     addExternalMethod("java.lang.Runnable", "run", prim("void"), {}, 0x0401);
     addExternalMethod("java.lang.Iterable", "iterator", cls("java.util.Iterator"), {}, 0x0401);
     addExternalMethod("java.util.Iterator", "hasNext", prim("boolean"), {}, 0x0401);

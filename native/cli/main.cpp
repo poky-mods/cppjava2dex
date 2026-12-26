@@ -18,7 +18,12 @@ void usage() {
               << "  cppjava2dex check --files <file>... [--android-jar <jar>] [--json]\n"
               << "  cppjava2dex compile --manifest <file> --group <name> --output <dir>"
                  " [--android-jar <jar>] [--emit-dex]\n"
-              << "  cppjava2dex dump-ast --files <file>...\n";
+              << "  cppjava2dex dump-ast --files <file>...\n"
+              << "Diagnostic options (javac-compatible):\n"
+              << "  -Xlint[:categories]   enable warnings (all, none, deprecation, unchecked,\n"
+              << "                        rawtypes, fallthrough; prefix a category with '-' to disable)\n"
+              << "  -Xmaxerrs <n>         maximum errors to print (default 100)\n"
+              << "  -Xmaxwarns <n>        maximum warnings to print (default 100)\n";
 }
 
 std::string argValue(int argc, char** argv, int& i) {
@@ -50,6 +55,10 @@ int main(int argc, char** argv) {
         else if (a == "--min-api") opts.min_api = std::stoi(argValue(argc, argv, i));
         else if (a == "--emit-dex") opts.emit_dex = true;
         else if (a == "--json") json_output = true;
+        else if (a == "-Xlint") diag.setLint("");
+        else if (a.rfind("-Xlint:", 0) == 0) diag.setLint(a.substr(7));
+        else if (a == "-Xmaxerrs") diag.setMaxErrors(static_cast<size_t>(std::stoul(argValue(argc, argv, i))));
+        else if (a == "-Xmaxwarns") diag.setMaxWarnings(static_cast<size_t>(std::stoul(argValue(argc, argv, i))));
         else if (a == "--files") {
             while (i + 1 < argc && argv[i + 1][0] != '-') {
                 opts.sources.push_back(argv[++i]);
@@ -67,6 +76,8 @@ int main(int argc, char** argv) {
     cj2d::DiagnosticEngine diag;
     if (!opts.manifest_path.empty() && opts.group_name.empty()) {
         diag.error(opts.manifest_path, 1, 1, "CLI", "--group is required with --manifest");
+        std::cerr << diag.toString();
+        return 2;
     }
     if (!opts.manifest_path.empty() && !opts.group_name.empty()) {
         if (!cj2d::Compiler::loadManifestGroup(opts.manifest_path, opts.group_name, opts, diag)) {
@@ -87,8 +98,7 @@ int main(int argc, char** argv) {
         } else {
             std::cerr << diag.toString();
             std::cout << "checked " << compiler.units().size() << " files, "
-                      << compiler.symbols().classes().size() << " classes, "
-                      << diag.errorCount() << " errors\n";
+                      << compiler.symbols().classes().size() << " classes\n";
         }
         return ok ? 0 : 1;
     }
@@ -107,8 +117,7 @@ int main(int argc, char** argv) {
         bool ok = compiler.compile(opts);
         std::cerr << diag.toString();
         std::cout << "compiled " << compiler.units().size() << " files, "
-                  << compiler.symbols().classes().size() << " classes, "
-                  << diag.errorCount() << " errors\n";
+                  << compiler.symbols().classes().size() << " classes\n";
         return ok ? 0 : 1;
     }
     usage();

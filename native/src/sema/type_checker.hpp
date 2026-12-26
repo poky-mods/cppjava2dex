@@ -49,7 +49,17 @@ private:
     TypeRef checkExpression(const AstNode* expr, Context& ctx);
     TypeRef inferObjectType(const AstNode* node, Context& ctx);
     bool isIncompatible(const TypeRef& from, const TypeRef& to, const Context& ctx) const;
-    void emit(const AstNode* node, const std::string& code, const std::string& message) const;
+    void emit(const AstNode* node, const std::string& code, const std::string& message,
+              std::vector<std::string> details = {}) const;
+    void warn(const AstNode* node, const std::string& code, const std::string& message,
+              const std::string& lint = "", std::vector<std::string> details = {}) const;
+    void lintWarn(const AstNode* node, const std::string& code, const std::string& message,
+                  const std::string& lint, std::vector<std::string> details = {}) const;
+    void checkUncheckedAssignment(const AstNode* node, const TypeRef& from,
+                                  const TypeRef& to, const Context& ctx) const;
+    void checkDeprecatedType(const AstNode* node, const std::string& resolved) const;
+    static std::string formatTypes(const std::vector<TypeRef>& types);
+    static bool hasDeprecatedAnnotation(const AstNode* mods);
     bool isTypeVariable(const std::string& name, const Context& ctx) const;
 };
 

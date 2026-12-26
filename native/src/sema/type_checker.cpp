@@ -247,6 +247,14 @@ TypeRef TypeChecker::resolveType(const AstNode* node, const Context& ctx, bool r
         result.dimensions = dims;
         return result;
     }
+    if (report) {
+        checkDeprecatedType(node, resolved);
+        if (raw.find('<') == std::string::npos && dims == 0 &&
+            !isTypeVariable(stripGenerics(raw), ctx) && symbols_.isGenericClass(resolved)) {
+            lintWarn(node, "RAWTYPES", "found raw type: " + raw, "rawtypes",
+                     {"missing type parameters for generic class " + resolved});
+        }
+    }
     result = makeClassType(resolved, dims, raw.find('<') != std::string::npos ? raw : "");
     return result;
 }
@@ -322,6 +330,7 @@ void TypeChecker::collectTypeDecl(const AstNode* decl, const Context& parent,
     constexpr uint32_t CLASS_DEX_FLAGS = 0x0001 | 0x0010 | 0x0200 | 0x0400 |
                                          0x1000 | 0x2000 | 0x4000;
     ci.access_flags = flags::fromModifiers(decl->firstChild("modifiers")) & CLASS_DEX_FLAGS;
+    ci.deprecated = hasDeprecatedAnnotation(decl->firstChild("modifiers"));
     if (decl->kind == "interface_declaration") ci.access_flags |= 0x0200 | 0x0400;
     if (decl->kind == "annotation_type_declaration") ci.access_flags |= 0x0200 | 0x2000 | 0x0400;
     if (decl->kind == "enum_declaration") ci.access_flags |= 0x4000;
@@ -378,6 +387,7 @@ void TypeChecker::collectTypeDecl(const AstNode* decl, const Context& parent,
                     fi.type.dimensions += arrayDims(vd);
                     fi.type.descriptor = descriptorOf(fi.type);
                     fi.access_flags = fflags;
+                    fi.deprecated = hasDeprecatedAnnotation(member->firstChild("modifiers"));
                     if (!fi.name.empty()) ci.fields.push_back(fi);
                 }
             } else if (k == "method_declaration") {
@@ -411,6 +421,7 @@ void TypeChecker::collectTypeDecl(const AstNode* decl, const Context& parent,
                         }
                     }
                 }
+                mi.deprecated = hasDeprecatedAnnotation(member->firstChild("modifiers"));
                 if (!mi.name.empty()) ci.methods.push_back(mi);
             } else if (k == "constructor_declaration") {
                 MethodInfo mi;
@@ -430,6 +441,7 @@ void TypeChecker::collectTypeDecl(const AstNode* decl, const Context& parent,
                         }
                     }
                 }
+                mi.deprecated = hasDeprecatedAnnotation(member->firstChild("modifiers"));
                 ci.methods.push_back(mi);
             } else if (k == "enum_constant") {
                 FieldInfo fi;
