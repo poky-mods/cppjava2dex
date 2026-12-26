@@ -195,6 +195,7 @@ TEST_CASE("javac-style lint warnings") {
         "  }\n"
         "}\n";
     CHECK(checkSource("W.java", src, diag, symbols));
+    std::cerr << "LINT DIAGNOSTICS: " << diag.toJson() << std::endl;
     bool dep = false, fallthrough = false, rawtypes = false, unchecked = false;
     for (const auto& d : diag.diagnostics()) {
         if (d.lint == "deprecation") dep = true;

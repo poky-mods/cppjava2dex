@@ -52,6 +52,7 @@ struct ClassInfo {
     std::vector<std::string> annotations;
     uint32_t access_flags = 0;
     bool deprecated = false;
+    bool record = false;
     const AstNode* decl = nullptr;
     std::string file;
     std::vector<FieldInfo> fields;
@@ -60,7 +61,7 @@ struct ClassInfo {
     bool is_interface() const { return (access_flags & 0x0200) != 0; }
     bool is_enum() const { return (access_flags & 0x4000) != 0; }
     bool is_annotation() const { return (access_flags & 0x2000) != 0; }
-    bool is_record() const { return (access_flags & 0x10000000u) != 0; }
+    bool is_record() const { return record; }
     bool is_abstract() const { return (access_flags & 0x0400) != 0; }
     bool is_final() const { return (access_flags & 0x0010) != 0; }
 };

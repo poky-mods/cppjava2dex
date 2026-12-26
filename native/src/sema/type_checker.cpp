@@ -177,6 +177,18 @@ std::string TypeChecker::formatTypes(const std::vector<TypeRef>& types) {
     return out;
 }
 
+namespace {
+// javac prints method/constructor declaration notes without spaces after commas.
+std::string signatureTypes(const std::vector<TypeRef>& types) {
+    std::string out;
+    for (size_t i = 0; i < types.size(); ++i) {
+        if (i) out += ',';
+        out += types[i].toString();
+    }
+    return out;
+}
+}  // namespace
+
 bool TypeChecker::hasDeprecatedAnnotation(const AstNode* mods) {
     if (!mods) return false;
     for (const auto& c : mods->children) {
@@ -365,7 +377,10 @@ void TypeChecker::collectTypeDecl(const AstNode* decl, const Context& parent,
     if (decl->kind == "interface_declaration") ci.access_flags |= 0x0200 | 0x0400;
     if (decl->kind == "annotation_type_declaration") ci.access_flags |= 0x0200 | 0x2000 | 0x0400;
     if (decl->kind == "enum_declaration") ci.access_flags |= 0x4000;
-    if (decl->kind == "record_declaration") ci.access_flags |= 0x0010;
+    if (decl->kind == "record_declaration") {
+        ci.access_flags |= 0x0010;
+        ci.record = true;
+    }
 
     if (const AstNode* tp = decl->fieldByName("type_parameters")) {
         for (const auto& c : tp->children) {
@@ -1057,7 +1072,7 @@ TypeRef TypeChecker::checkExpression(const AstNode* expr, Context& ctx) {
                 for (const auto& c : candidates) {
                     if (!c.decl) continue;
                     notes.push_back(declNote(c.decl,
-                        "method " + mname + "(" + formatTypes(c.params) + ") declared here"));
+                        "method " + mname + "(" + signatureTypes(c.params) + ") declared here"));
                     if (notes.size() >= 3) break;
                 }
                 emit(expr, "ARGUMENT_COUNT",
@@ -1122,7 +1137,7 @@ TypeRef TypeChecker::checkExpression(const AstNode* expr, Context& ctx) {
                 std::vector<Diagnostic> notes;
                 if (best->decl) {
                     notes.push_back(declNote(best->decl,
-                        "constructor " + simple + "(" + formatTypes(best->params) +
+                        "constructor " + simple + "(" + signatureTypes(best->params) +
                         ") declared here"));
                 }
                 emit(expr, "ARGUMENT_COUNT",
