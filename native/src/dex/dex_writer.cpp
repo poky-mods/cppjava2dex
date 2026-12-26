@@ -718,7 +718,9 @@ bool writeDex(const ir::Module& module, const CompileOptions& options,
     // --- Layout ---
     constexpr uint32_t HEADER_SIZE = 0x70;
     std::vector<uint8_t> out(HEADER_SIZE, 0);
-    auto align4 = [&]() { while (out.size() % 4) out.push_back(0); };
+    auto align4 = [](std::vector<uint8_t>& buf) {
+        while (buf.size() % 4) buf.push_back(0);
+    };
 
     const uint32_t string_ids_off = static_cast<uint32_t>(out.size());
     for (const auto& s : strings) {
