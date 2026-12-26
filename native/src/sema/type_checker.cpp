@@ -257,7 +257,11 @@ void TypeChecker::collectTypeDecl(const AstNode* decl, const Context& parent,
     ci.package = pkg;
     ci.decl = decl;
     ci.file = file;
-    ci.access_flags = flags::fromModifiers(decl->firstChild("modifiers"));
+    // DEX class_def_item only permits visibility/final/interface/abstract and
+    // synthetic/annotation/enum flags; Java modifiers like static are ignored.
+    constexpr uint32_t CLASS_DEX_FLAGS = 0x0001 | 0x0010 | 0x0200 | 0x0400 |
+                                         0x1000 | 0x2000 | 0x4000;
+    ci.access_flags = flags::fromModifiers(decl->firstChild("modifiers")) & CLASS_DEX_FLAGS;
     if (decl->kind == "interface_declaration") ci.access_flags |= 0x0200 | 0x0400;
     if (decl->kind == "annotation_type_declaration") ci.access_flags |= 0x0200 | 0x2000 | 0x0400;
     if (decl->kind == "enum_declaration") ci.access_flags |= 0x4000;

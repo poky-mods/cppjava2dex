@@ -24,10 +24,7 @@ void collectTypeDecls(const AstNode* node, std::vector<const AstNode*>& out) {
 
 const AstNode* findMemberBody(const AstNode* class_decl, const MethodInfo& mi) {
     if (!class_decl) return nullptr;
-    const AstNode* body = nullptr;
-    for (const auto& c : class_decl->children) {
-        if (c->named && c->kind == "body") { body = c.get(); break; }
-    }
+    const AstNode* body = class_decl->fieldByName("body");
     if (!body) return nullptr;
     for (const auto& m : body->namedChildren()) {
         const std::string& k = m->kind;
@@ -466,9 +463,10 @@ Module build(const SymbolTable& symbols, const AstNode* root,
                 if (const AstNode* params = body->fieldByName("parameters")) {
                     for (const auto& p : params->children) {
                         if (p->kind != "formal_parameter" && p->kind != "spread_parameter") continue;
+                        const AstNode* pname = p->fieldByName("name");
                         const AstNode* vd = p->firstChild("variable_declarator");
-                        fn.locals.push_back(vd && vd->fieldByName("name")
-                                            ? vd->fieldByName("name")->text : "");
+                        if (!pname && vd) pname = vd->fieldByName("name");
+                        fn.locals.push_back(pname ? pname->text : "");
                     }
                 }
                 Lowerer lower(symbols, diag, ci, fn);
