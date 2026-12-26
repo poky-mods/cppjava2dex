@@ -2,8 +2,10 @@
 #include <doctest.h>
 
 #include "compiler/compiler.hpp"
+#include "compiler/dex_writer.hpp"
 #include "compiler/diagnostics.hpp"
 #include "compiler/frontend.hpp"
+#include "compiler/ir.hpp"
 #include "compiler/source_manager.hpp"
 #include "compiler/symbols.hpp"
 
@@ -147,4 +149,39 @@ TEST_CASE("final override diagnostic") {
         "class F { static class P { final void go() {} } "
         "static class C extends P { void go() {} } }", diag, symbols));
     CHECK(diag.toJson().find("FINAL_OVERRIDE") != std::string::npos);
+}
+
+TEST_CASE("DEX backend serializes a minimal class") {
+    ir::Module mod;
+    ir::Class cls;
+    cls.binary_name = "demo.Minimal";
+    cls.access_flags = 0x0001;
+    cls.super_name = "java.lang.Object";
+    cls.source_file = "Minimal.java";
+    ir::Function ctor;
+    ctor.owner = cls.binary_name;
+    ctor.name = "<init>";
+    ctor.descriptor = "()V";
+    ctor.access_flags = 0x0001 | 0x10000;
+    ctor.locals = {"this"};
+    ctor.reg_count = 1;
+    ir::Instr ret;
+    ret.op = ir::Op::Return;
+    ctor.code.push_back(ret);
+    cls.methods.push_back(ctor);
+    mod.classes.push_back(cls);
+
+    auto dir = std::filesystem::temp_directory_path() / "cj2d_dex_backend_test";
+    std::filesystem::create_directories(dir);
+    CompileOptions opts;
+    opts.output_dir = dir.string();
+    opts.min_api = 24;
+    DiagnosticEngine diag;
+    CHECK(dex::writeDex(mod, opts, diag));
+    CHECK_FALSE(diag.hasErrors());
+    std::ifstream in(dir / "classes.dex", std::ios::binary);
+    std::string magic(8, '\0');
+    in.read(&magic[0], 8);
+    CHECK(magic == std::string("dex\n037\0", 8));
+    std::filesystem::remove_all(dir);
 }

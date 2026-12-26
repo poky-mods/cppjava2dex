@@ -1,0 +1,17 @@
+# Local IDE/session scratch and snapshots
+.base/
+.polydev/backups/
+.polydev/commands/
+.polydev/history/
+.polydev/plan.md
+.polydev/ref/
+.polydev/rules.md
+
+# Build outputs and Python bytecode
+build/
+out/
+__pycache__/
+*.py[cod]
+*.o
+*.a
+*.so

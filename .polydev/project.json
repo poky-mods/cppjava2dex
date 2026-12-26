@@ -5,5 +5,9 @@
     "profile": "light",
     "planApproval": true,
     "askUser": true
+  },
+  "git": {
+    "repo": "poky-mods/cppjava2dex",
+    "branch": "main"
   }
 }

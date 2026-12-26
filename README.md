@@ -2,7 +2,7 @@
 
 A native C++ Java-to-DEX compiler and Android build pipeline, designed to compile Android Java source directly into valid DEX files without a JDK, Gradle, or Java-based compiler at runtime — and to power real-time Java code intelligence in an Android IDE through the same native frontend.
 
-> **Status**: Stages 1–2 complete; Stage 3 (native C++ frontend) implemented, awaiting CI build and fixture validation. No compiler binary is produced locally — see [AGENTS.md](AGENTS.md) for mandatory environment restrictions.
+> **Status**: Stages 1–2 complete; Stage 3 (native C++ frontend) and Stage 4 (IR + canonical DEX serializer) implemented, awaiting CI build and differential validation. No compiler binary is produced locally — see [AGENTS.md](AGENTS.md) for mandatory environment restrictions.
 
 ## Architecture at a glance
 

@@ -4,7 +4,9 @@ add_library(cj2d_core STATIC
   src/common/diagnostics.cpp
   src/common/options.cpp
   src/common/source_manager.cpp
+  src/dex/dex_writer.cpp
   src/frontend/tree_sitter_adapter.cpp
+  src/ir/ir_builder.cpp
   src/sema/symbol_table.cpp
   src/sema/type_checker.cpp
   src/compiler.cpp

@@ -2,10 +2,13 @@
 
 #include <nlohmann/json.hpp>
 
+#include "compiler/dex_writer.hpp"
 #include "compiler/frontend.hpp"
+#include "compiler/ir.hpp"
 #include "sema/type_checker.hpp"
 
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <unordered_set>
 
@@ -132,8 +135,17 @@ bool Compiler::analyze(const CompileOptions& options) {
 bool Compiler::compile(const CompileOptions& options) {
     if (!parse(options)) return false;
     if (!analyze(options)) return false;
-    // M2: IR generation, codegen and DEX serialization are invoked here.
-    return true;
+    if (options.emit_dex && !options.output_dir.empty()) {
+        ir::Module module;
+        for (const auto& unit : units_) {
+            ir::Module part = ir::build(symbols_, unit.root.get(), unit.file, diag_);
+            module.classes.insert(module.classes.end(),
+                                  std::make_move_iterator(part.classes.begin()),
+                                  std::make_move_iterator(part.classes.end()));
+        }
+        if (!dex::writeDex(module, options, diag_)) return false;
+    }
+    return !diag_.hasErrors();
 }
 
 }  // namespace cj2d
