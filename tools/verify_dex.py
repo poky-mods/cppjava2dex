@@ -318,8 +318,10 @@ def verify_dex(dex: DexFile) -> List[Dict[str, Any]]:
                 if code.debug_info_off and code.debug_info_off >= size:
                     err("DEBUG_INFO", f"{name}.{m.name}: debug_info_off out of bounds")
                 _verify_code(dex, cls, m, code, err)
-    if any(class_indices[i] <= class_indices[i - 1] for i in range(1, len(class_indices))):
-        err("CLASS_ORDER", "class_defs not strictly sorted by class_idx")
+    # DEX does not require class_defs to be sorted by type index (d8 emits them
+    # in class-hierarchy order), but each class may only be defined once.
+    if len(set(class_indices)) != len(class_indices):
+        err("CLASS_DUPLICATE", "duplicate class_idx in class_defs")
 
     return issues
 

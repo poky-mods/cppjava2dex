@@ -45,7 +45,7 @@ def main() -> int:
         name = group["name"]
         gdir = args.out / name
         classes_dir = gdir / "classes"
-        dex_dir = gdir / "dex"
+        dex_dir = gdir
         classes_dir.mkdir(parents=True, exist_ok=True)
         dex_dir.mkdir(parents=True, exist_ok=True)
         cp = ":".join([str(args.android_jar), *defaults.get("classpath", []), *group.get("classpath", [])])

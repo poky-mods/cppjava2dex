@@ -716,7 +716,12 @@ bool writeDex(const ir::Module& module, const CompileOptions& options,
               [](const EncodedClass& a, const EncodedClass& z) { return a.class_idx < z.class_idx; });
 
     // --- Layout ---
-    constexpr uint32_t HEADER_SIZE = 0x70;
+    const char* version = "037";
+    if (options.min_api >= 35) version = "041";
+    else if (options.min_api >= 28) version = "039";
+    else if (options.min_api >= 26) version = "038";
+    const bool is_v41 = std::strcmp(version, "041") == 0;
+    const uint32_t HEADER_SIZE = is_v41 ? 0x78 : 0x70;
     std::vector<uint8_t> out(HEADER_SIZE, 0);
     auto align4 = [](std::vector<uint8_t>& buf) {
         while (buf.size() % 4) buf.push_back(0);
@@ -882,15 +887,17 @@ bool writeDex(const ir::Module& module, const CompileOptions& options,
     if (!methods.empty()) map.push_back({0x0005, static_cast<uint32_t>(methods.size()), method_ids_off});
     map.push_back({0x0006, static_cast<uint32_t>(classes.size()), class_defs_off});
     map.push_back({0x1000, 1, map_off});
-    if (!code_items.empty()) map.push_back({0x1002, static_cast<uint32_t>(code_items.size()), code_items.front().offset});
+    for (uint32_t off : string_data_offs) map.push_back({0x2002, 1, off});
     for (const auto& kv : proto_params_offs) {
-        if (kv.second) map.push_back({0x1007, 1, kv.second});
+        if (kv.second) map.push_back({0x1001, 1, kv.second});
     }
-    for (uint32_t off : iface_list_offs) map.push_back({0x1007, 1, off});
+    for (uint32_t off : iface_list_offs) map.push_back({0x1001, 1, off});
+    for (const auto& item : code_items) map.push_back({0x2001, 1, item.offset});
+    for (uint32_t off : class_data_offs) map.push_back({0x2000, 1, off});
     std::sort(map.begin(), map.end(), [](const MapEntry& a, const MapEntry& z) {
         return a.offset < z.offset;
     });
-    putU16(out, static_cast<uint16_t>(map.size()));
+    putU32(out, static_cast<uint32_t>(map.size()));
     for (const auto& e : map) {
         putU16(out, e.type);
         putU16(out, 0);
@@ -899,10 +906,6 @@ bool writeDex(const ir::Module& module, const CompileOptions& options,
     }
 
     // Header
-    const char* version = "037";
-    if (options.min_api >= 35) version = "041";
-    else if (options.min_api >= 28) version = "039";
-    else if (options.min_api >= 26) version = "038";
     std::memcpy(out.data(), "dex\n", 4);
     std::memcpy(out.data() + 4, version, 3);
     out[7] = 0;
@@ -922,8 +925,15 @@ bool writeDex(const ir::Module& module, const CompileOptions& options,
     putU32_at(out, 92, method_ids_off);
     putU32_at(out, 96, static_cast<uint32_t>(classes.size()));
     putU32_at(out, 100, class_defs_off);
-    putU32_at(out, 104, static_cast<uint32_t>(out.size() - string_data_offs.front()));
-    putU32_at(out, 108, string_data_offs.front());
+    if (is_v41) {
+        // DEX 041 container format: data_size/data_off are unused, and
+        // container_size/header_offset follow at 112/116.
+        putU32_at(out, 112, static_cast<uint32_t>(out.size()));
+        putU32_at(out, 116, 0);
+    } else if (!string_data_offs.empty()) {
+        putU32_at(out, 104, static_cast<uint32_t>(out.size() - string_data_offs.front()));
+        putU32_at(out, 108, string_data_offs.front());
+    }
 
     uint8_t sig[20];
     sha1(out.data() + 32, out.size() - 32, sig);
