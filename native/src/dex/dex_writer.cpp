@@ -237,6 +237,10 @@ struct Builder {
     }
     void internMethod(const MethodKey& mk) {
         method_set.insert(mk);
+        std::string desc = "(";
+        for (const auto& p : mk.params) desc += p;
+        desc += ")" + mk.ret;
+        internProto(desc);
         internType(mk.cls);
         internType(mk.ret);
         for (const auto& p : mk.params) internType(p);
