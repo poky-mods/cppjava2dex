@@ -245,9 +245,6 @@ struct Builder {
         internType(mk.ret);
         for (const auto& p : mk.params) internType(p);
         string_set.insert(mk.name);
-        std::string desc = "(";
-        for (const auto& p : mk.params) desc += p;
-        desc += ")" + mk.ret;
         string_set.insert(desc);
         string_set.insert(shortyOf(mk.ret, mk.params));
     }
