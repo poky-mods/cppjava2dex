@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "compiler/ast.hpp"
+
 namespace cj2d {
 namespace flags {
 
@@ -25,7 +27,7 @@ constexpr uint32_t ACC_ANNOTATION = 0x2000;
 constexpr uint32_t ACC_ENUM = 0x4000;
 constexpr uint32_t ACC_CONSTRUCTOR = 0x10000;
 
-uint32_t fromModifiers(const class AstNode* modifiers);
+uint32_t fromModifiers(const AstNode* modifiers);
 
 }  // namespace flags
 }  // namespace cj2d
