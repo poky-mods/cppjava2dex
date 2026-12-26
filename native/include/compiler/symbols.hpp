@@ -83,6 +83,11 @@ public:
     // Built-in external method/field signatures (augmented in M3 by class-file indexing).
     void addExternalMethod(const std::string& owner, MethodInfo m);
     void addExternalField(const std::string& owner, FieldInfo f);
+    void addExternalMethod(const std::string& owner, const std::string& name,
+                           TypeRef return_type, std::vector<TypeRef> params,
+                           uint32_t flags = 0);
+    void addExternalField(const std::string& owner, const std::string& name,
+                          TypeRef type, uint32_t flags = 0);
     std::vector<MethodInfo> externalMethods(const std::string& owner) const;
     std::vector<FieldInfo> externalFields(const std::string& owner) const;
 

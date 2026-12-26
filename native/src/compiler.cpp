@@ -71,8 +71,8 @@ bool Compiler::loadManifestGroup(const std::string& manifest_path,
     options.release = group->value("release", defaults.value("release", 8));
     options.min_api = group->value("min_api", defaults.value("min_api", 24));
     options.sources.clear();
-    if (group->contains("sources") && group["sources"].is_array()) {
-        for (const auto& s : group["sources"]) {
+    if (group->contains("sources") && (*group)["sources"].is_array()) {
+        for (const auto& s : (*group)["sources"]) {
             options.sources.push_back(resolveRelative(manifest_path, s.get<std::string>()));
         }
     }
@@ -81,8 +81,8 @@ bool Compiler::loadManifestGroup(const std::string& manifest_path,
             options.classpath.push_back(resolveRelative(manifest_path, c.get<std::string>()));
         }
     }
-    if (group->contains("classpath") && group["classpath"].is_array()) {
-        for (const auto& c : group["classpath"]) {
+    if (group->contains("classpath") && (*group)["classpath"].is_array()) {
+        for (const auto& c : (*group)["classpath"]) {
             options.classpath.push_back(resolveRelative(manifest_path, c.get<std::string>()));
         }
     }

@@ -278,7 +278,7 @@ void TypeChecker::collectTypeDecl(const AstNode* decl, const Context& parent,
             }
         }
     }
-    if (const AstNode* ext = decl->findFirst("extends_interfaces")) {
+    if (const AstNode* ext = decl->firstChild("extends_interfaces")) {
         if (const AstNode* list = findDescendant(ext, "type_list")) {
             for (const auto& c : list->children) {
                 if (c->named) ci.interfaces.push_back(typeText(c.get()));
@@ -425,15 +425,11 @@ void TypeChecker::collectTypeDecl(const AstNode* decl, const Context& parent,
     }
 
     symbols_.addClass(ci);
-    if (parent.class_name.empty()) {
-        auto* registered = symbols_.mutableClass(binary);
-        if (registered) parent.class_name = binary;
-    }
     // Recurse into nested type declarations.
     if (body) {
         for (const auto& member : body->namedChildren()) {
             if (isTypeDeclKind(member->kind)) {
-                collectTypeDecl(member.get(), ctx, file);
+                collectTypeDecl(member, ctx, file);
             }
         }
     }
@@ -507,7 +503,7 @@ void TypeChecker::checkOverrides(const ClassInfo& ci, const AstNode* decl,
                 }
             }
             if (match && sm.is_final()) {
-                emit(member.get(), "FINAL_OVERRIDE",
+                emit(member, "FINAL_OVERRIDE",
                      "cannot override final method '" + name + "' from " + sup->binary_name);
             }
         }
@@ -597,10 +593,10 @@ void TypeChecker::checkTypeDecl(const AstNode* decl, Context& ctx) {
             body_ctx.popScope();
         } else if (k == "static_initializer" || k == "block") {
             inner.pushScope();
-            checkBlock(member.get(), inner);
+            checkBlock(member, inner);
             inner.popScope();
         } else if (isTypeDeclKind(k)) {
-            checkTypeDecl(member.get(), inner);
+            checkTypeDecl(member, inner);
         } else if (k == "field_declaration" || k == "constant_declaration") {
             TypeRef ft = resolveType(member->fieldByName("type"), inner, true);
             for (const AstNode* vd : member->fieldsByName("declarator")) {

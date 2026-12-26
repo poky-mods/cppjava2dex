@@ -117,6 +117,26 @@ void SymbolTable::addExternalField(const std::string& owner, FieldInfo f) {
     external_fields_[owner].push_back(std::move(f));
 }
 
+void SymbolTable::addExternalMethod(const std::string& owner, const std::string& name,
+                                    TypeRef return_type, std::vector<TypeRef> params,
+                                    uint32_t flags) {
+    MethodInfo m;
+    m.name = name;
+    m.return_type = std::move(return_type);
+    m.params = std::move(params);
+    m.access_flags = flags;
+    addExternalMethod(owner, std::move(m));
+}
+
+void SymbolTable::addExternalField(const std::string& owner, const std::string& name,
+                                   TypeRef type, uint32_t flags) {
+    FieldInfo f;
+    f.name = name;
+    f.type = std::move(type);
+    f.access_flags = flags;
+    addExternalField(owner, std::move(f));
+}
+
 std::vector<MethodInfo> SymbolTable::externalMethods(const std::string& owner) const {
     auto it = external_methods_.find(owner);
     return it == external_methods_.end() ? std::vector<MethodInfo>{} : it->second;
