@@ -16,7 +16,6 @@ public class Initialization {
     }
 
     public Initialization(int id) {
-        this();
         this.id = id;
     }
 
