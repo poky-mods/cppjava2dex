@@ -131,6 +131,8 @@ def check_workflows(errors: List[str]) -> int:
         for m in re.finditer(r"python3\s+(tools/[\w/.-]+\.py)", text):
             if not (ROOT / m.group(1)).is_file():
                 errors.append(f"{wf}: references missing tool {m.group(1)}")
+        if "android-actions/setup-android" in text or re.search(r"\bsdkmanager\b", text):
+            errors.append(f"{wf}: use the preinstalled runner Android SDK, not setup-android/sdkmanager")
     return len(workflows)
 
 

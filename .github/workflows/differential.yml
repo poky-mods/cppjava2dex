@@ -31,15 +31,21 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platform and build-tools
+      - name: Verify preinstalled Android SDK
         run: |
-          sdkmanager "platforms;android-${ANDROID_API_LEVEL}" \
-                     "build-tools;${BUILD_TOOLS_VERSION}"
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          for component in \
+            "platforms/android-${ANDROID_API_LEVEL}/android.jar" \
+            "build-tools/${BUILD_TOOLS_VERSION}/d8" \
+            "build-tools/${BUILD_TOOLS_VERSION}/dexdump"; do
+            if [ ! -f "$SDK/$component" ]; then
+              echo "Missing preinstalled Android SDK component: $SDK/$component" >&2
+              exit 1
+            fi
+          done
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "Using preinstalled Android SDK at $SDK"
 
       - name: Compile fixtures with javac + d8
         run: |
@@ -86,12 +92,17 @@ jobs:
       - name: Run C++ unit tests
         run: ctest --test-dir build/cmake --output-on-failure
 
-      - name: Set up Android SDK platform for API stubs (CI only)
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platform stub jar
+      - name: Verify preinstalled Android platform stub jar
         run: |
-          sdkmanager "platforms;android-${ANDROID_API_LEVEL}"
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          JAR="$SDK/platforms/android-${ANDROID_API_LEVEL}/android.jar"
+          if [ ! -f "$JAR" ]; then
+            echo "Missing preinstalled Android platform jar: $JAR" >&2
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "Using preinstalled Android platform jar at $JAR"
 
       - name: Compile fixtures with native compiler
         run: |
