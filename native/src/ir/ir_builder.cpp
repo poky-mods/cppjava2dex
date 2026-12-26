@@ -123,7 +123,9 @@ private:
             Instr ins;
             ins.op = Op::Return;
             ins.line = stmt->start_line;
-            if (const AstNode* val = stmt->firstChild("expression")) {
+            const AstNode* val = nullptr;
+            for (const AstNode* c : stmt->namedChildren()) { val = c; break; }
+            if (val) {
                 int v = lowerExpr(val);
                 if (v >= 0) ins.src = {v};
             }

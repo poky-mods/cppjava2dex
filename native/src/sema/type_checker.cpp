@@ -650,7 +650,9 @@ void TypeChecker::checkStatement(const AstNode* stmt, Context& ctx) {
     } else if (k == "expression_statement") {
         for (const auto& c : stmt->namedChildren()) checkExpression(c, ctx);
     } else if (k == "return_statement") {
-        if (const AstNode* val = stmt->firstChild("expression")) {
+        const AstNode* val = nullptr;
+        for (const AstNode* c : stmt->namedChildren()) { val = c; break; }
+        if (val) {
             TypeRef vt = checkExpression(val, ctx);
             if (ctx.method && !ctx.method->return_type.is_void &&
                 isIncompatible(vt, ctx.method->return_type, ctx)) {
