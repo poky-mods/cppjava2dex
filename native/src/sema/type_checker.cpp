@@ -142,9 +142,11 @@ void TypeChecker::emit(const AstNode* node, const std::string& code,
 void TypeChecker::warn(const AstNode* node, const std::string& code,
                        const std::string& message, const std::string& lint,
                        std::vector<std::string> details) const {
-    diag_.warning(node ? node->file : "<unknown>",
-                  node ? node->start_line : 1,
-                  node ? node->start_column : 1, code, message, lint, std::move(details));
+    const std::string file = node ? node->file : "<unknown>";
+    const uint32_t line = node ? node->start_line : 1;
+    const uint32_t col = node ? node->start_column : 1;
+    if (lint.empty()) diag_.warning(file, line, col, code, message, "", std::move(details));
+    else diag_.lintWarning(file, line, col, code, message, lint, std::move(details));
 }
 
 void TypeChecker::lintWarn(const AstNode* node, const std::string& code,
@@ -177,6 +179,15 @@ bool TypeChecker::hasDeprecatedAnnotation(const AstNode* mods) {
     return false;
 }
 
+bool TypeChecker::hasTypeArguments(const AstNode* node) {
+    if (!node) return false;
+    if (node->kind == "generic_type" || node->kind == "type_arguments") return true;
+    for (const auto& c : node->children) {
+        if (c->named && hasTypeArguments(c.get())) return true;
+    }
+    return false;
+}
+
 void TypeChecker::checkDeprecatedType(const AstNode* node, const std::string& resolved) const {
     const ClassInfo* ci = symbols_.findClass(resolved);
     if (!ci || !ci->deprecated) return;
@@ -189,10 +200,10 @@ void TypeChecker::checkUncheckedAssignment(const AstNode* node, const TypeRef& f
                                            const TypeRef& to, const Context& ctx) const {
     (void)ctx;
     if (!node || from.unresolved || to.unresolved || from.dimensions || to.dimensions) return;
-    if (to.generic.find('<') == std::string::npos || !from.generic.empty()) return;
+    if (to.generic.empty() || !from.generic.empty()) return;
     if (!symbols_.isGenericClass(from.name)) return;
     lintWarn(node, "UNCHECKED", "unchecked conversion", "unchecked",
-             {"required: " + to.generic, "found:    " + from.name});
+             {"required: " + to.toString(), "found:    " + from.name});
 }
 
 bool TypeChecker::isTypeVariable(const std::string& name, const Context& ctx) const {
@@ -247,15 +258,24 @@ TypeRef TypeChecker::resolveType(const AstNode* node, const Context& ctx, bool r
         result.dimensions = dims;
         return result;
     }
+    const bool parameterized = hasTypeArguments(node);
     if (report) {
         checkDeprecatedType(node, resolved);
-        if (raw.find('<') == std::string::npos && dims == 0 &&
+        if (!parameterized && dims == 0 &&
             !isTypeVariable(stripGenerics(raw), ctx) && symbols_.isGenericClass(resolved)) {
             lintWarn(node, "RAWTYPES", "found raw type: " + raw, "rawtypes",
                      {"missing type parameters for generic class " + resolved});
         }
     }
-    result = makeClassType(resolved, dims, raw.find('<') != std::string::npos ? raw : "");
+    std::string generic;
+    if (parameterized) {
+        if (const AstNode* ta = node->descendant("type_arguments")) {
+            generic = ta->text;
+            if (!generic.empty() && generic.front() == '<') generic.erase(generic.begin());
+            if (!generic.empty() && generic.back() == '>') generic.pop_back();
+        }
+    }
+    result = makeClassType(resolved, dims, generic);
     return result;
 }
 
@@ -586,7 +606,9 @@ void TypeChecker::checkOverrides(const ClassInfo& ci, const AstNode* decl,
             }
             if (match && sm.is_final()) {
                 emit(member, "FINAL_OVERRIDE",
-                     "cannot override final method '" + name + "' from " + sup->binary_name);
+                     name + "() in " + ctx.class_name + " cannot override " +
+                     name + "() in " + sup->binary_name,
+                     {"overridden method is final"});
             }
         }
     }
@@ -689,10 +711,11 @@ void TypeChecker::checkTypeDecl(const AstNode* decl, Context& ctx) {
             for (const AstNode* vd : member->fieldsByName("declarator")) {
                 if (const AstNode* init = vd->fieldByName("value")) {
                     TypeRef it = checkExpression(init, inner);
+                    checkUncheckedAssignment(init, it, ft, inner);
                     if (isIncompatible(it, ft, inner)) {
-                        emit(init, "TYPE_MISMATCH",
-                             "incompatible initializer: expected " + ft.toString() +
-                             " but got " + it.toString());
+                        emit(init, "TYPE_MISMATCH", "incompatible types",
+                             {"required: " + ft.toString(),
+                              "found:    " + it.toString()});
                     }
                 }
             }
@@ -727,10 +750,16 @@ void TypeChecker::checkStatement(const AstNode* stmt, Context& ctx) {
             TypeRef init_type = init ? checkExpression(init, ctx) : TypeRef{};
             if (is_var) {
                 if (init) declared = init_type;
-                else emit(vd, "VAR_WITHOUT_INITIALIZER", "'var' requires an initializer");
-            } else if (init && isIncompatible(init_type, declared, ctx)) {
-                emit(init, "TYPE_MISMATCH", "incompatible types: " + declared.toString() +
-                     " cannot be assigned from " + init_type.toString());
+                else emit(vd, "VAR_WITHOUT_INITIALIZER",
+                          "cannot infer type for local variable " + name,
+                          {"(cannot use 'var' on variable without initializer)"});
+            } else if (init) {
+                checkUncheckedAssignment(init, init_type, declared, ctx);
+                if (isIncompatible(init_type, declared, ctx)) {
+                    emit(init, "TYPE_MISMATCH", "incompatible types",
+                         {"required: " + declared.toString(),
+                          "found:    " + init_type.toString()});
+                }
             }
             ctx.addLocal({name, declared, static_cast<int>(ctx.scopes.size())});
         }
@@ -741,10 +770,13 @@ void TypeChecker::checkStatement(const AstNode* stmt, Context& ctx) {
         for (const AstNode* c : stmt->namedChildren()) { val = c; break; }
         if (val) {
             TypeRef vt = checkExpression(val, ctx);
-            if (ctx.method && !ctx.method->return_type.is_void &&
-                isIncompatible(vt, ctx.method->return_type, ctx)) {
-                emit(val, "TYPE_MISMATCH", "incompatible return type: expected " +
-                     ctx.method->return_type.toString() + " but got " + vt.toString());
+            if (ctx.method && !ctx.method->return_type.is_void) {
+                checkUncheckedAssignment(val, vt, ctx.method->return_type, ctx);
+                if (isIncompatible(vt, ctx.method->return_type, ctx)) {
+                    emit(val, "TYPE_MISMATCH", "incompatible types: unexpected return value",
+                         {"required: " + ctx.method->return_type.toString(),
+                          "found:    " + vt.toString()});
+                }
             }
         }
     } else if (k == "if_statement" || k == "while_statement" || k == "do_statement") {
@@ -824,10 +856,27 @@ void TypeChecker::checkStatement(const AstNode* stmt, Context& ctx) {
         for (const auto& c : stmt->namedChildren()) checkExpression(c, ctx);
     } else if (k == "switch_block" || k == "switch_rule") {
         ctx.pushScope();
-        for (const auto& c : stmt->namedChildren()) {
-            checkStatement(c, ctx);
+        const auto groups = stmt->namedChildren();
+        for (size_t i = 0; i < groups.size(); ++i) {
+            const AstNode* g = groups[i];
+            checkStatement(g, ctx);
+            if (k == "switch_block" && g->kind == "switch_block_statement_group" &&
+                i + 1 < groups.size()) {
+                const auto stmts = g->namedChildren();
+                if (!stmts.empty()) {
+                    const std::string& last = stmts.back()->kind;
+                    if (last != "break_statement" && last != "return_statement" &&
+                        last != "throw_statement" && last != "continue_statement" &&
+                        last != "yield_statement") {
+                        warn(g, "FALLTHROUGH", "possible fall-through into case",
+                             "fallthrough");
+                    }
+                }
+            }
         }
         ctx.popScope();
+    } else if (k == "switch_block_statement_group") {
+        for (const auto& c : stmt->namedChildren()) checkStatement(c, ctx);
     } else if (k == "statement") {
         for (const auto& c : stmt->namedChildren()) checkStatement(c, ctx);
     } else if (k == "resource") {
@@ -839,9 +888,13 @@ void TypeChecker::checkStatement(const AstNode* stmt, Context& ctx) {
         const AstNode* type_node = stmt->fieldByName("type");
         if (name_node && type_node) {
             TypeRef rt = resolveType(type_node, ctx, true);
-            if (value && isIncompatible(init, rt, ctx)) {
-                emit(value, "TYPE_MISMATCH", "incompatible resource initializer: expected " +
-                     rt.toString() + " but got " + init.toString());
+            if (value) {
+                checkUncheckedAssignment(value, init, rt, ctx);
+                if (isIncompatible(init, rt, ctx)) {
+                    emit(value, "TYPE_MISMATCH", "incompatible types",
+                         {"required: " + rt.toString(),
+                          "found:    " + init.toString()});
+                }
             }
             ctx.addLocal({name_node->text, rt, static_cast<int>(ctx.scopes.size())});
         } else if (name_node) {
@@ -876,7 +929,10 @@ TypeRef TypeChecker::inferObjectType(const AstNode* node, Context& ctx) {
         if (symbols_.hasExternalClass(resolved) || symbols_.findClass(resolved)) {
             return makeClassType(resolved);
         }
-        emit(node, "UNDEFINED_SYMBOL", "cannot find symbol '" + name + "'");
+        emit(node, "UNDEFINED_SYMBOL", "cannot find symbol",
+             {"symbol: variable " + name,
+              "location: " + (ctx.class_name.empty() ? "<default package>"
+                                                     : "class " + ctx.class_name)});
         TypeRef u;
         u.unresolved = true;
         return u;
@@ -927,7 +983,14 @@ TypeRef TypeChecker::checkExpression(const AstNode* expr, Context& ctx) {
         TypeRef owner_type = inferObjectType(obj, ctx);
         if (owner_type.unresolved) return unknown;
         auto fields = symbols_.lookupFields(owner_type.name, fname);
-        if (!fields.empty()) return fields.front().type;
+        if (!fields.empty()) {
+            if (fields.front().deprecated) {
+                warn(field ? field : expr, "DEPRECATION",
+                     fname + " in " + owner_type.name + " has been deprecated",
+                     "deprecation");
+            }
+            return fields.front().type;
+        }
         // Enum constants and static fields on external classes: tolerant fallback.
         return unknown;
     }
@@ -959,20 +1022,37 @@ TypeRef TypeChecker::checkExpression(const AstNode* expr, Context& ctx) {
                 }
             }
             if (exact.empty()) {
+                const MethodInfo* best = &candidates.front();
+                size_t best_diff = best->params.size() > arg_nodes.size()
+                    ? best->params.size() - arg_nodes.size()
+                    : arg_nodes.size() - best->params.size();
+                for (const auto& c : candidates) {
+                    size_t diff = c.params.size() > arg_nodes.size()
+                        ? c.params.size() - arg_nodes.size()
+                        : arg_nodes.size() - c.params.size();
+                    if (diff < best_diff) { best = &c; best_diff = diff; }
+                }
                 emit(expr, "ARGUMENT_COUNT",
-                     "no overload of '" + mname + "' in " + owner + " takes " +
-                     std::to_string(arg_nodes.size()) + " argument(s)");
+                     "method " + mname + " in " + owner + " cannot be applied to given types;",
+                     {"required: " + formatTypes(best->params),
+                      "found:    " + formatTypes(arg_types),
+                      "reason: actual and formal argument lists differ in length"});
                 return unknown;
             }
             // Pick the first compatible overload (primitive/string mismatches).
+            MethodInfo chosen = exact.front();
             for (const auto& c : exact) {
                 bool ok = true;
                 for (size_t i = 0; i < arg_types.size() && i < c.params.size(); ++i) {
                     if (isIncompatible(arg_types[i], c.params[i], ctx)) { ok = false; break; }
                 }
-                if (ok) return c.return_type;
+                if (ok) { chosen = c; break; }
             }
-            return exact.front().return_type;
+            if (chosen.deprecated) {
+                warn(name_node ? name_node : expr, "DEPRECATION",
+                     mname + "() in " + owner + " has been deprecated", "deprecation");
+            }
+            return chosen.return_type;
         }
         // For external APIs not in the built-in model, check argument expressions
         // but do not emit false overload errors.
@@ -984,15 +1064,38 @@ TypeRef TypeChecker::checkExpression(const AstNode* expr, Context& ctx) {
         const AstNode* args = expr->fieldByName("arguments");
         std::vector<const AstNode*> arg_nodes;
         if (args) for (const auto& c : args->namedChildren()) arg_nodes.push_back(c);
-        for (const AstNode* a : arg_nodes) checkExpression(a, ctx);
+        std::vector<TypeRef> arg_types;
+        for (const AstNode* a : arg_nodes) arg_types.push_back(checkExpression(a, ctx));
         auto ctors = symbols_.lookupMethods(t.name, "<init>");
         if (!ctors.empty()) {
+            const MethodInfo* best = &ctors.front();
+            size_t best_diff = best->params.size() > arg_nodes.size()
+                ? best->params.size() - arg_nodes.size()
+                : arg_nodes.size() - best->params.size();
             bool any = false;
-            for (const auto& c : ctors) if (c.params.size() == arg_nodes.size()) any = true;
+            for (const auto& c : ctors) {
+                size_t diff = c.params.size() > arg_nodes.size()
+                    ? c.params.size() - arg_nodes.size()
+                    : arg_nodes.size() - c.params.size();
+                if (diff < best_diff) { best = &c; best_diff = diff; }
+                if (c.params.size() == arg_nodes.size()) {
+                    any = true;
+                    if (c.deprecated) {
+                        warn(expr, "DEPRECATION",
+                             t.name + " has been deprecated", "deprecation");
+                    }
+                }
+            }
             if (!any) {
+                std::string simple = t.name;
+                size_t sep = simple.find_last_of(".$");
+                if (sep != std::string::npos) simple = simple.substr(sep + 1);
                 emit(expr, "ARGUMENT_COUNT",
-                     "no constructor of " + t.name + " takes " +
-                     std::to_string(arg_nodes.size()) + " argument(s)");
+                     "constructor " + simple + " in " + t.name +
+                     " cannot be applied to given types;",
+                     {"required: " + formatTypes(best->params),
+                      "found:    " + formatTypes(arg_types),
+                      "reason: actual and formal argument lists differ in length"});
             }
         }
         if (const AstNode* cb = expr->firstChild("class_body")) {
@@ -1042,9 +1145,13 @@ TypeRef TypeChecker::checkExpression(const AstNode* expr, Context& ctx) {
         TypeRef lhs = checkExpression(expr->fieldByName("left"), ctx);
         TypeRef rhs = checkExpression(expr->fieldByName("right"), ctx);
         std::string op = expr->fieldByName("operator") ? expr->fieldByName("operator")->text : "";
-        if (op == "=" && isIncompatible(rhs, lhs, ctx)) {
-            emit(expr, "TYPE_MISMATCH", "incompatible assignment: " + lhs.toString() +
-                 " = " + rhs.toString());
+        if (op == "=") {
+            checkUncheckedAssignment(expr, rhs, lhs, ctx);
+            if (isIncompatible(rhs, lhs, ctx)) {
+                emit(expr, "TYPE_MISMATCH", "incompatible types",
+                     {"required: " + lhs.toString(),
+                      "found:    " + rhs.toString()});
+            }
         }
         return lhs;
     }

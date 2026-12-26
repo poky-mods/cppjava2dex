@@ -23,7 +23,8 @@ void usage() {
               << "  -Xlint[:categories]   enable warnings (all, none, deprecation, unchecked,\n"
               << "                        rawtypes, fallthrough; prefix a category with '-' to disable)\n"
               << "  -Xmaxerrs <n>         maximum errors to print (default 100)\n"
-              << "  -Xmaxwarns <n>        maximum warnings to print (default 100)\n";
+              << "  -Xmaxwarns <n>        maximum warnings to print (default 100)\n"
+              << "  -Werror               report an error if any warnings were issued\n";
 }
 
 std::string argValue(int argc, char** argv, int& i) {
@@ -43,7 +44,9 @@ int main(int argc, char** argv) {
     }
     const std::string command = argv[1];
     cj2d::CompileOptions opts;
+    cj2d::DiagnosticEngine diag;
     bool json_output = false;
+    bool werror = false;
 
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
@@ -59,6 +62,7 @@ int main(int argc, char** argv) {
         else if (a.rfind("-Xlint:", 0) == 0) diag.setLint(a.substr(7));
         else if (a == "-Xmaxerrs") diag.setMaxErrors(static_cast<size_t>(std::stoul(argValue(argc, argv, i))));
         else if (a == "-Xmaxwarns") diag.setMaxWarnings(static_cast<size_t>(std::stoul(argValue(argc, argv, i))));
+        else if (a == "-Werror") werror = true;
         else if (a == "--files") {
             while (i + 1 < argc && argv[i + 1][0] != '-') {
                 opts.sources.push_back(argv[++i]);
@@ -73,7 +77,6 @@ int main(int argc, char** argv) {
         }
     }
 
-    cj2d::DiagnosticEngine diag;
     if (!opts.manifest_path.empty() && opts.group_name.empty()) {
         diag.error(opts.manifest_path, 1, 1, "CLI", "--group is required with --manifest");
         std::cerr << diag.toString();
@@ -91,8 +94,15 @@ int main(int argc, char** argv) {
     }
 
     cj2d::Compiler compiler(diag);
+    auto applyWerror = [&](bool ok) {
+        if (werror && diag.warningCount() > 0) {
+            diag.error("", 0, 0, "WERROR", "warnings found and -Werror specified");
+            return false;
+        }
+        return ok;
+    };
     if (command == "check") {
-        bool ok = compiler.parse(opts) && compiler.analyze(opts);
+        bool ok = applyWerror(compiler.parse(opts) && compiler.analyze(opts));
         if (json_output) {
             std::cout << diag.toJson() << "\n";
         } else {
@@ -114,7 +124,7 @@ int main(int argc, char** argv) {
         return ok ? 0 : 1;
     }
     if (command == "compile") {
-        bool ok = compiler.compile(opts);
+        bool ok = applyWerror(compiler.compile(opts));
         std::cerr << diag.toString();
         std::cout << "compiled " << compiler.units().size() << " files, "
                   << compiler.symbols().classes().size() << " classes\n";

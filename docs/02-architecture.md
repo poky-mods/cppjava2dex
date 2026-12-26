@@ -98,7 +98,14 @@ docs/                Research, design, roadmap
 - Emits a `DexVerificationReport` (self-checks: sorting, offsets, alignment, bounds) before writing.
 
 ### 3.10 Diagnostics (`common`)
-- Uniform `Diagnostic { Severity, Code, SourceLocation, Message, vector<Note> }`.
+- Uniform `Diagnostic { Severity, Code, SourceLocation, Message, Details, Lint, vector<Note> }`.
+- Human text renderer follows OpenJDK `javac` (`BasicDiagnosticFormatter` / `RichDiagnosticFormatter`):
+  `<file>:<line>: error: <summary>` (or `warning: [lint] <summary>` / `note: `), followed by the
+  source line and `^` caret, then 2-space-indented detail lines (`symbol:`, `location:`,
+  `required:`, `found:`, `reason:`), and a final `N errors` / `N warnings` summary.
+- javac-compatible controls: `-Xlint[:categories]` (`all`, `none`, `deprecation`, `unchecked`,
+  `rawtypes`, `fallthrough`, `-category`), `-Xmaxerrs`, `-Xmaxwarns`, `-Werror`, plus the default
+  `Note: Some input files use unchecked or unsafe operations.` summary.
 - Renderers: human text (with source line caret), JSON (for LSP/CI), SARIF-compatible export option.
 - Error recovery ensures multiple diagnostics per file rather than fail-fast.
 

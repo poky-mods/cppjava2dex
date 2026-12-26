@@ -60,6 +60,7 @@ private:
     void checkDeprecatedType(const AstNode* node, const std::string& resolved) const;
     static std::string formatTypes(const std::vector<TypeRef>& types);
     static bool hasDeprecatedAnnotation(const AstNode* mods);
+    static bool hasTypeArguments(const AstNode* node);
     bool isTypeVariable(const std::string& name, const Context& ctx) const;
 };
 

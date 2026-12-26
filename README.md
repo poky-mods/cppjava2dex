@@ -1,4 +1,4 @@
-# CppJava2Dex
+# CppJava2Dex 
 
 A native C++ Java-to-DEX compiler and Android build pipeline, designed to compile Android Java source directly into valid DEX files without a JDK, Gradle, or Java-based compiler at runtime — and to power real-time Java code intelligence in an Android IDE through the same native frontend.
 
@@ -57,6 +57,24 @@ python3 tools/verify_dex.py <path/to/classes.dex>
 python3 tools/run_differential.py --reference <ref-dir> --native <native-dir> \
   --manifest tests/fixtures/manifest.json --out <report-dir>
 ```
+
+## Diagnostics
+
+Human-readable diagnostics follow OpenJDK `javac` (summary line, source excerpt with `^` caret,
+2-space-indented detail lines, and an `N errors` / `N warnings` summary):
+
+```
+Demo.java:2: error: cannot find symbol
+  int f() { return missing; }
+                    ^
+  symbol: variable missing
+  location: class Demo
+1 error
+```
+
+javac-compatible flags are available on all commands: `-Xlint`, `-Xlint:all`,
+`-Xlint:deprecation,unchecked,rawtypes,fallthrough`, `-Xlint:-rawtypes`,
+`-Xmaxerrs <n>`, `-Xmaxwarns <n>`, and `-Werror`. Use `--json` for machine-readable diagnostics.
 
 ## License
 

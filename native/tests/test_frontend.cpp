@@ -62,6 +62,79 @@ TEST_CASE("diagnostics and source manager") {
     CHECK(sm.textRange("A.java", 0, 5) == "line1");
 }
 
+TEST_CASE("javac-style diagnostic rendering") {
+    DiagnosticEngine diag;
+    SourceManager sm;
+    sm.addFile("Demo.java", "class Demo {\n  int f() { return missing; }\n}\n");
+    diag.setSourceManager(&sm);
+    diag.error("Demo.java", 2, 20, "UNDEFINED_SYMBOL", "cannot find symbol",
+               {"symbol: variable missing", "location: class Demo"});
+    diag.warning("Demo.java", 1, 7, "DEPRECATION",
+                 "Demo in <default package> has been deprecated", "deprecation");
+    const std::string text = diag.toString();
+    CHECK(text.find("Demo.java:2: error: cannot find symbol\n") != std::string::npos);
+    CHECK(text.find("  int f() { return missing; }\n") != std::string::npos);
+    CHECK(text.find(std::string(19, ' ') + "^\n") != std::string::npos);
+    CHECK(text.find("  symbol: variable missing\n") != std::string::npos);
+    CHECK(text.find("  location: class Demo\n") != std::string::npos);
+    CHECK(text.find("Demo.java:1: warning: [deprecation] Demo in "
+                    "<default package> has been deprecated\n") != std::string::npos);
+    CHECK(text.find("1 error\n1 warning\n") != std::string::npos);
+    CHECK(diag.toJson().find("\"details\":[\"symbol: variable missing\"") != std::string::npos);
+}
+
+TEST_CASE("diagnostic limits and lint notes") {
+    DiagnosticEngine diag;
+    diag.setMaxErrors(1);
+    diag.error("A.java", 1, 1, "E", "first");
+    diag.error("A.java", 2, 1, "E", "second");
+    CHECK(diag.errorCount() == 1);
+    CHECK(diag.suppressedErrorCount() == 1);
+    CHECK(diag.toString().find("Only showing the first 1 errors, of 2 total; "
+                               "use -Xmaxerrs") != std::string::npos);
+
+    DiagnosticEngine lint;
+    CHECK_FALSE(lint.lintEnabled("unchecked"));
+    lint.lintWarning("A.java", 1, 1, "UNCHECKED", "unchecked conversion", "unchecked");
+    CHECK(lint.warningCount() == 0);
+    CHECK(lint.toString().find("Note: Recompile with -Xlint:unchecked for details.") !=
+          std::string::npos);
+    lint.setLint("unchecked");
+    CHECK(lint.lintEnabled("unchecked"));
+    lint.lintWarning("A.java", 1, 1, "UNCHECKED", "unchecked conversion", "unchecked");
+    CHECK(lint.warningCount() == 1);
+}
+
+TEST_CASE("javac-style lint warnings") {
+    DiagnosticEngine diag;
+    diag.setLint("all");
+    SymbolTable symbols;
+    symbols.loadCoreApi();
+    const std::string src =
+        "class W {\n"
+        "  @Deprecated static class Old {}\n"
+        "  Old field;\n"
+        "  void f(int x) {\n"
+        "    switch (x) { case 1: x++; case 2: break; }\n"
+        "    java.util.List raw = new java.util.ArrayList();\n"
+        "    java.util.List<String> list = new java.util.ArrayList();\n"
+        "    Thread t = null; t.stop();\n"
+        "  }\n"
+        "}\n";
+    CHECK(checkSource("W.java", src, diag, symbols));
+    bool dep = false, fallthrough = false, rawtypes = false, unchecked = false;
+    for (const auto& d : diag.diagnostics()) {
+        if (d.lint == "deprecation") dep = true;
+        if (d.lint == "fallthrough") fallthrough = true;
+        if (d.lint == "rawtypes") rawtypes = true;
+        if (d.lint == "unchecked") unchecked = true;
+    }
+    CHECK(dep);
+    CHECK(fallthrough);
+    CHECK(rawtypes);
+    CHECK(unchecked);
+}
+
 TEST_CASE("core API descriptors and assignability") {
     SymbolTable symbols;
     symbols.loadCoreApi();
