@@ -105,6 +105,79 @@ TEST_CASE("diagnostic limits and lint notes") {
     CHECK(lint.warningCount() == 1);
 }
 
+TEST_CASE("diagnostic modes and -nowarn") {
+    SourceManager sm;
+    sm.addFile("Demo.java", "class Demo {\n  int f() { int x = \"text\"; return x; }\n}\n");
+
+    DiagnosticEngine verbose;
+    verbose.setSourceManager(&sm);
+    verbose.error("Demo.java", 2, 19, "TYPE_MISMATCH", "incompatible types",
+                  {"required: int", "found:    String"},
+                  {Diagnostic::makeNote("Demo.java", 1, 7, "class declared here")});
+    const std::string vtext = verbose.toString();
+    CHECK(vtext.find("  required: int\n  found:    String\n") != std::string::npos);
+    CHECK(vtext.find("Demo.java:1: note: class declared here\n") != std::string::npos);
+    CHECK(verbose.toJson().find("\"notes\":[{\"severity\":\"INFO\"") != std::string::npos);
+
+    DiagnosticEngine compact;
+    compact.setSourceManager(&sm);
+    CHECK(compact.setDiags("compact"));
+    compact.error("Demo.java", 2, 19, "TYPE_MISMATCH", "incompatible types",
+                  {"required: int", "found:    String"},
+                  {Diagnostic::makeNote("Demo.java", 1, 7, "class declared here")});
+    const std::string ctext = compact.toString();
+    CHECK(ctext.find("Demo.java:2: error: incompatible types: String cannot be converted to int\n") != std::string::npos);
+    CHECK(ctext.find("  required: int\n") == std::string::npos);
+    CHECK(ctext.find("note: class declared here") == std::string::npos);
+    CHECK(ctext.find("Note: Some messages have been simplified; recompile with "
+                     "-Xdiags:verbose to get full output\n") != std::string::npos);
+    CHECK(compact.setDiags("verbose"));
+
+    DiagnosticEngine legacy;
+    CHECK(legacy.setDiags("legacy"));
+    legacy.error("Demo.java", 2, 19, "TYPE_MISMATCH", "incompatible types",
+                 {"required: int", "found:    String"});
+    const std::string ltext = legacy.toString();
+    CHECK(ltext.find("Demo.java:2:19: ERROR [TYPE_MISMATCH] incompatible types\n") != std::string::npos);
+    CHECK(ltext.find("  int f()") == std::string::npos);
+    CHECK(legacy.setDiags("standard"));
+    CHECK_FALSE(legacy.setDiags("bogus"));
+
+    DiagnosticEngine nowarn;
+    nowarn.setLint("all");
+    nowarn.setNowarn(true);
+    nowarn.warning("Demo.java", 1, 1, "DEPRECATION", "deprecated", "deprecation");
+    nowarn.lintWarning("Demo.java", 1, 1, "UNCHECKED", "unchecked conversion", "unchecked");
+    CHECK(nowarn.warningCount() == 0);
+    CHECK(nowarn.toString().find("Note: Some input files use unchecked") == std::string::npos);
+}
+
+TEST_CASE("candidate declaration notes") {
+    DiagnosticEngine diag;
+    SymbolTable symbols;
+    symbols.loadCoreApi();
+    const std::string src =
+        "class C {\n"
+        "  int add(int a, int b) { return a + b; }\n"
+        "  int f() { return add(1); }\n"
+        "}\n";
+    CHECK_FALSE(checkSource("C.java", src, diag, symbols));
+    bool has_note = false;
+    for (const auto& d : diag.diagnostics()) {
+        if (d.code == "ARGUMENT_COUNT") {
+            for (const auto& n : d.notes) {
+                if (n.message.find("method add(int,int) declared here") != std::string::npos &&
+                    n.line == 2) {
+                    has_note = true;
+                }
+            }
+        }
+    }
+    CHECK(has_note);
+    CHECK(diag.toString().find("C.java:2: note: method add(int,int) declared here\n") !=
+          std::string::npos);
+}
+
 TEST_CASE("javac-style lint warnings") {
     DiagnosticEngine diag;
     diag.setLint("all");

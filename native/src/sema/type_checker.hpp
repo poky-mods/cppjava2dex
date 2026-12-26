@@ -50,7 +50,9 @@ private:
     TypeRef inferObjectType(const AstNode* node, Context& ctx);
     bool isIncompatible(const TypeRef& from, const TypeRef& to, const Context& ctx) const;
     void emit(const AstNode* node, const std::string& code, const std::string& message,
-              std::vector<std::string> details = {}) const;
+              std::vector<std::string> details = {},
+              std::vector<Diagnostic> notes = {}) const;
+    static Diagnostic declNote(const AstNode* decl, const std::string& message);
     void warn(const AstNode* node, const std::string& code, const std::string& message,
               const std::string& lint = "", std::vector<std::string> details = {}) const;
     void lintWarn(const AstNode* node, const std::string& code, const std::string& message,

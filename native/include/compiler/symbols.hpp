@@ -16,6 +16,7 @@ struct FieldInfo {
     TypeRef type;
     uint32_t access_flags = 0;
     bool deprecated = false;
+    const AstNode* decl = nullptr;
     bool is_static() const { return (access_flags & 0x0008) != 0; }
     bool is_final() const { return (access_flags & 0x0010) != 0; }
 };
@@ -27,6 +28,7 @@ struct MethodInfo {
     std::vector<TypeRef> params;
     uint32_t access_flags = 0;
     bool deprecated = false;
+    const AstNode* decl = nullptr;
     std::vector<std::string> type_params;
     bool is_static() const { return (access_flags & 0x0008) != 0; }
     bool is_final() const { return (access_flags & 0x0010) != 0; }

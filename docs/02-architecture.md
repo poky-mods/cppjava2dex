@@ -104,8 +104,11 @@ docs/                Research, design, roadmap
   source line and `^` caret, then 2-space-indented detail lines (`symbol:`, `location:`,
   `required:`, `found:`, `reason:`), and a final `N errors` / `N warnings` summary.
 - javac-compatible controls: `-Xlint[:categories]` (`all`, `none`, `deprecation`, `unchecked`,
-  `rawtypes`, `fallthrough`, `-category`), `-Xmaxerrs`, `-Xmaxwarns`, `-Werror`, plus the default
-  `Note: Some input files use unchecked or unsafe operations.` summary.
+  `rawtypes`, `fallthrough`, `-category`), `-Xmaxerrs`, `-Xmaxwarns`, `-Xdiags:verbose|compact|legacy`,
+  `-nowarn`, `-Werror`, plus the default `Note: Some input files use unchecked or unsafe operations.`
+  and `-Xdiags:compact`'s simplified-diagnostics note.
+- `Diagnostic::notes` carries related-location notes (e.g. `method add(int,int) declared here`),
+  rendered with the declared file/line and source excerpt, and serialized in JSON.
 - Renderers: human text (with source line caret), JSON (for LSP/CI), SARIF-compatible export option.
 - Error recovery ensures multiple diagnostics per file rather than fail-fast.
 

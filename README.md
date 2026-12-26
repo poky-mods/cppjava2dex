@@ -74,7 +74,11 @@ Demo.java:2: error: cannot find symbol
 
 javac-compatible flags are available on all commands: `-Xlint`, `-Xlint:all`,
 `-Xlint:deprecation,unchecked,rawtypes,fallthrough`, `-Xlint:-rawtypes`,
-`-Xmaxerrs <n>`, `-Xmaxwarns <n>`, and `-Werror`. Use `--json` for machine-readable diagnostics.
+`-Xmaxerrs <n>`, `-Xmaxwarns <n>`, `-Xdiags:verbose|compact|legacy`, `-nowarn`, and `-Werror`.
+`-Xdiags:compact` simplifies overload/type messages like javac and prints the
+`Note: Some messages have been simplified; recompile with -Xdiags:verbose to get full output`
+note; `-Xdiags:legacy` restores the original one-line `file:line:column: ERROR [CODE] message`
+format. Use `--json` for machine-readable diagnostics (including attached `notes`).
 
 ## License
 

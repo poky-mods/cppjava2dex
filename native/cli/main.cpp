@@ -24,6 +24,8 @@ void usage() {
               << "                        rawtypes, fallthrough; prefix a category with '-' to disable)\n"
               << "  -Xmaxerrs <n>         maximum errors to print (default 100)\n"
               << "  -Xmaxwarns <n>        maximum warnings to print (default 100)\n"
+              << "  -Xdiags:<mode>        diagnostic layout (verbose, compact, legacy)\n"
+              << "  -nowarn               suppress all warnings\n"
               << "  -Werror               report an error if any warnings were issued\n";
 }
 
@@ -62,6 +64,13 @@ int main(int argc, char** argv) {
         else if (a.rfind("-Xlint:", 0) == 0) diag.setLint(a.substr(7));
         else if (a == "-Xmaxerrs") diag.setMaxErrors(static_cast<size_t>(std::stoul(argValue(argc, argv, i))));
         else if (a == "-Xmaxwarns") diag.setMaxWarnings(static_cast<size_t>(std::stoul(argValue(argc, argv, i))));
+        else if (a.rfind("-Xdiags:", 0) == 0) {
+            if (!diag.setDiags(a.substr(8))) {
+                std::cerr << "invalid diagnostic mode: " << a.substr(8) << "\n";
+                return 2;
+            }
+        }
+        else if (a == "-nowarn") diag.setNowarn(true);
         else if (a == "-Werror") werror = true;
         else if (a == "--files") {
             while (i + 1 < argc && argv[i + 1][0] != '-') {

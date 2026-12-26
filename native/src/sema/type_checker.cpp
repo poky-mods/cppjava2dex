@@ -133,10 +133,21 @@ TypeChecker::TypeChecker(SymbolTable& symbols, DiagnosticEngine& diag)
 
 void TypeChecker::emit(const AstNode* node, const std::string& code,
                        const std::string& message,
-                       std::vector<std::string> details) const {
+                       std::vector<std::string> details,
+                       std::vector<Diagnostic> notes) const {
+    std::vector<Diagnostic> valid_notes;
+    for (auto& n : notes) {
+        if (!n.file.empty() && !n.message.empty()) valid_notes.push_back(std::move(n));
+    }
     diag_.error(node ? node->file : "<unknown>",
                 node ? node->start_line : 1,
-                node ? node->start_column : 1, code, message, std::move(details));
+                node ? node->start_column : 1, code, message,
+                std::move(details), std::move(valid_notes));
+}
+
+Diagnostic TypeChecker::declNote(const AstNode* decl, const std::string& message) {
+    if (!decl) return {};
+    return Diagnostic::makeNote(decl->file, decl->start_line, decl->start_column, message);
 }
 
 void TypeChecker::warn(const AstNode* node, const std::string& code,
@@ -407,6 +418,7 @@ void TypeChecker::collectTypeDecl(const AstNode* decl, const Context& parent,
                     fi.type.dimensions += arrayDims(vd);
                     fi.type.descriptor = descriptorOf(fi.type);
                     fi.access_flags = fflags;
+                    fi.decl = vd;
                     fi.deprecated = hasDeprecatedAnnotation(member->firstChild("modifiers"));
                     if (!fi.name.empty()) ci.fields.push_back(fi);
                 }
@@ -441,6 +453,7 @@ void TypeChecker::collectTypeDecl(const AstNode* decl, const Context& parent,
                         }
                     }
                 }
+                mi.decl = member;
                 mi.deprecated = hasDeprecatedAnnotation(member->firstChild("modifiers"));
                 if (!mi.name.empty()) ci.methods.push_back(mi);
             } else if (k == "constructor_declaration") {
@@ -461,6 +474,7 @@ void TypeChecker::collectTypeDecl(const AstNode* decl, const Context& parent,
                         }
                     }
                 }
+                mi.decl = member;
                 mi.deprecated = hasDeprecatedAnnotation(member->firstChild("modifiers"));
                 ci.methods.push_back(mi);
             } else if (k == "enum_constant") {
@@ -469,6 +483,7 @@ void TypeChecker::collectTypeDecl(const AstNode* decl, const Context& parent,
                 fi.name = member->fieldByName("name") ? member->fieldByName("name")->text : "";
                 fi.type = makeClassType(binary);
                 fi.access_flags = 0x0001 | 0x0008 | 0x0010 | 0x4000;
+                fi.decl = member;
                 if (!fi.name.empty()) ci.fields.push_back(fi);
             } else if (k == "annotation_type_element_declaration") {
                 MethodInfo mi;
@@ -476,6 +491,7 @@ void TypeChecker::collectTypeDecl(const AstNode* decl, const Context& parent,
                 mi.name = member->fieldByName("name") ? member->fieldByName("name")->text : "";
                 mi.return_type = resolveType(member->fieldByName("type"), ctx, false);
                 mi.access_flags = 0x0401;
+                mi.decl = member;
                 if (!mi.name.empty()) ci.methods.push_back(mi);
             } else if (k == "compact_constructor_declaration") {
                 MethodInfo mi;
@@ -483,6 +499,7 @@ void TypeChecker::collectTypeDecl(const AstNode* decl, const Context& parent,
                 mi.name = "<init>";
                 mi.return_type = makePrimitive("void");
                 mi.access_flags = flags::fromModifiers(member->firstChild("modifiers")) | 0x10000;
+                mi.decl = member;
                 ci.methods.push_back(mi);
             }
         }
@@ -605,10 +622,14 @@ void TypeChecker::checkOverrides(const ClassInfo& ci, const AstNode* decl,
                 }
             }
             if (match && sm.is_final()) {
+                std::vector<Diagnostic> notes;
+                if (sm.decl) {
+                    notes.push_back(declNote(sm.decl, "final method " + name + "() declared here"));
+                }
                 emit(member, "FINAL_OVERRIDE",
                      name + "() in " + ctx.class_name + " cannot override " +
                      name + "() in " + sup->binary_name,
-                     {"overridden method is final"});
+                     {"overridden method is final"}, std::move(notes));
             }
         }
     }
@@ -1032,11 +1053,19 @@ TypeRef TypeChecker::checkExpression(const AstNode* expr, Context& ctx) {
                         : arg_nodes.size() - c.params.size();
                     if (diff < best_diff) { best = &c; best_diff = diff; }
                 }
+                std::vector<Diagnostic> notes;
+                for (const auto& c : candidates) {
+                    if (!c.decl) continue;
+                    notes.push_back(declNote(c.decl,
+                        "method " + mname + "(" + formatTypes(c.params) + ") declared here"));
+                    if (notes.size() >= 3) break;
+                }
                 emit(expr, "ARGUMENT_COUNT",
                      "method " + mname + " in " + owner + " cannot be applied to given types;",
                      {"required: " + formatTypes(best->params),
                       "found:    " + formatTypes(arg_types),
-                      "reason: actual and formal argument lists differ in length"});
+                      "reason: actual and formal argument lists differ in length"},
+                     std::move(notes));
                 return unknown;
             }
             // Pick the first compatible overload (primitive/string mismatches).
@@ -1090,12 +1119,19 @@ TypeRef TypeChecker::checkExpression(const AstNode* expr, Context& ctx) {
                 std::string simple = t.name;
                 size_t sep = simple.find_last_of(".$");
                 if (sep != std::string::npos) simple = simple.substr(sep + 1);
+                std::vector<Diagnostic> notes;
+                if (best->decl) {
+                    notes.push_back(declNote(best->decl,
+                        "constructor " + simple + "(" + formatTypes(best->params) +
+                        ") declared here"));
+                }
                 emit(expr, "ARGUMENT_COUNT",
                      "constructor " + simple + " in " + t.name +
                      " cannot be applied to given types;",
                      {"required: " + formatTypes(best->params),
                       "found:    " + formatTypes(arg_types),
-                      "reason: actual and formal argument lists differ in length"});
+                      "reason: actual and formal argument lists differ in length"},
+                     std::move(notes));
             }
         }
         if (const AstNode* cb = expr->firstChild("class_body")) {

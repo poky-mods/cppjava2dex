@@ -15,6 +15,15 @@ enum class Severity {
     Fatal,
 };
 
+// Mirrors javac -Xdiags: Verbose is the javac default (full detail lines),
+// Compact simplifies overload/type messages (with javac's simplified-diags note),
+// Legacy is the original one-line "file:line:column: ERROR [CODE] message" format.
+enum class DiagnosticMode {
+    Verbose,
+    Compact,
+    Legacy,
+};
+
 std::string severityToString(Severity s);
 
 // Modeled on javac's JCDiagnostic: a summary message, optional source position,
@@ -30,6 +39,9 @@ struct Diagnostic {
     std::vector<std::string> details;
     std::string lint;       // e.g. deprecation, unchecked, rawtypes, fallthrough
     std::vector<Diagnostic> notes;
+
+    static Diagnostic makeNote(const std::string& file, uint32_t line, uint32_t column,
+                               const std::string& message);
 };
 
 class DiagnosticEngine {
@@ -40,6 +52,10 @@ public:
     void setMaxWarnings(size_t n) { max_warnings_ = n; }
     void setShowSource(bool v) { show_source_ = v; }
     void setShowCaret(bool v) { show_caret_ = v; }
+    void setNowarn(bool v) { nowarn_ = v; }
+    void setDiagsMode(DiagnosticMode mode) { mode_ = mode; }
+    // Parses javac -Xdiags: values ("verbose", "standard", "compact", "legacy").
+    bool setDiags(const std::string& spec);
 
     // javac -Xlint syntax: "all", "none", "deprecation,rawtypes", "-unchecked".
     void setLint(const std::string& spec);
@@ -48,7 +64,8 @@ public:
     void add(Diagnostic d);
     void error(const std::string& file, uint32_t line, uint32_t column,
                const std::string& code, const std::string& message,
-               std::vector<std::string> details = {});
+               std::vector<std::string> details = {},
+               std::vector<Diagnostic> notes = {});
     void warning(const std::string& file, uint32_t line, uint32_t column,
                  const std::string& code, const std::string& message,
                  const std::string& lint = "",
@@ -83,8 +100,10 @@ private:
     size_t suppressed_errors_ = 0;
     size_t suppressed_warnings_ = 0;
     size_t unchecked_notes_ = 0;
+    bool nowarn_ = false;
     bool show_source_ = true;
     bool show_caret_ = true;
+    DiagnosticMode mode_ = DiagnosticMode::Verbose;
     bool lint_all_ = false;
     std::vector<std::string> lint_enabled_;
     std::vector<std::string> lint_disabled_;

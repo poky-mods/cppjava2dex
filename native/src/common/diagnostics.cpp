@@ -18,6 +18,18 @@ std::string severityToString(Severity s) {
     return "ERROR";
 }
 
+Diagnostic Diagnostic::makeNote(const std::string& file, uint32_t line, uint32_t column,
+                                const std::string& message) {
+    Diagnostic d;
+    d.severity = Severity::Info;
+    d.file = file;
+    d.line = line;
+    d.column = column;
+    d.code = "NOTE";
+    d.message = message;
+    return d;
+}
+
 namespace {
 
 std::string jsonEscape(const std::string& s) {
@@ -57,6 +69,20 @@ bool contains(const std::vector<std::string>& v, const std::string& s) {
     return std::find(v.begin(), v.end(), s) != v.end();
 }
 
+std::string trim(const std::string& s) {
+    size_t a = s.find_first_not_of(" \t");
+    if (a == std::string::npos) return "";
+    size_t b = s.find_last_not_of(" \t");
+    return s.substr(a, b - a + 1);
+}
+
+std::string detailValue(const std::vector<std::string>& details, const std::string& key) {
+    for (const auto& d : details) {
+        if (d.compare(0, key.size(), key) == 0) return trim(d.substr(key.size()));
+    }
+    return "";
+}
+
 // Mirrors AbstractDiagnosticFormatter.formatSourceLine: tabs are preserved so
 // the caret lines up with the source, and UTF-8 continuation bytes do not add
 // extra columns.
@@ -71,7 +97,52 @@ std::string caretLine(const std::string& line, uint32_t column) {
     return pad + "^";
 }
 
+std::string jsonForDiagnostic(const Diagnostic& d) {
+    std::ostringstream os;
+    os << "{\"severity\":\"" << severityToString(d.severity)
+       << "\",\"file\":\"" << jsonEscape(d.file)
+       << "\",\"line\":" << d.line
+       << ",\"column\":" << d.column
+       << ",\"code\":\"" << jsonEscape(d.code)
+       << "\",\"message\":\"" << jsonEscape(d.message) << '"';
+    if (!d.lint.empty()) os << ",\"lint\":\"" << jsonEscape(d.lint) << '"';
+    if (!d.details.empty()) {
+        os << ",\"details\":[";
+        for (size_t j = 0; j < d.details.size(); ++j) {
+            if (j) os << ',';
+            os << '"' << jsonEscape(d.details[j]) << '"';
+        }
+        os << ']';
+    }
+    if (!d.notes.empty()) {
+        os << ",\"notes\":[";
+        for (size_t j = 0; j < d.notes.size(); ++j) {
+            if (j) os << ',';
+            os << jsonForDiagnostic(d.notes[j]);
+        }
+        os << ']';
+    }
+    os << '}';
+    return os.str();
+}
+
 }  // namespace
+
+bool DiagnosticEngine::setDiags(const std::string& spec) {
+    if (spec == "verbose" || spec == "standard") {
+        mode_ = DiagnosticMode::Verbose;
+        return true;
+    }
+    if (spec == "compact") {
+        mode_ = DiagnosticMode::Compact;
+        return true;
+    }
+    if (spec == "legacy") {
+        mode_ = DiagnosticMode::Legacy;
+        return true;
+    }
+    return false;
+}
 
 void DiagnosticEngine::setLint(const std::string& spec) {
     lint_all_ = false;
@@ -102,6 +173,7 @@ void DiagnosticEngine::setLint(const std::string& spec) {
 }
 
 bool DiagnosticEngine::lintEnabled(const std::string& category) const {
+    if (nowarn_) return false;
     if (contains(lint_disabled_, category)) return false;
     if (lint_all_ || contains(lint_enabled_, category)) return true;
     // javac enables these categories by default.
@@ -123,7 +195,8 @@ void DiagnosticEngine::add(Diagnostic d) {
 
 void DiagnosticEngine::error(const std::string& file, uint32_t line, uint32_t column,
                              const std::string& code, const std::string& message,
-                             std::vector<std::string> details) {
+                             std::vector<std::string> details,
+                             std::vector<Diagnostic> notes) {
     Diagnostic d;
     d.severity = Severity::Error;
     d.file = file;
@@ -132,12 +205,14 @@ void DiagnosticEngine::error(const std::string& file, uint32_t line, uint32_t co
     d.code = code;
     d.message = message;
     d.details = std::move(details);
+    d.notes = std::move(notes);
     add(std::move(d));
 }
 
 void DiagnosticEngine::warning(const std::string& file, uint32_t line, uint32_t column,
                                const std::string& code, const std::string& message,
                                const std::string& lint, std::vector<std::string> details) {
+    if (nowarn_) return;
     Diagnostic d;
     d.severity = Severity::Warning;
     d.file = file;
@@ -155,7 +230,7 @@ void DiagnosticEngine::lintWarning(const std::string& file, uint32_t line, uint3
                                    const std::string& lint, std::vector<std::string> details) {
     if (!lintEnabled(lint)) {
         // javac's default summary note for unchecked/rawtypes diagnostics.
-        if (lint == "unchecked" || lint == "rawtypes") ++unchecked_notes_;
+        if (!nowarn_ && (lint == "unchecked" || lint == "rawtypes")) ++unchecked_notes_;
         return;
     }
     warning(file, line, column, code, message, lint, std::move(details));
@@ -202,24 +277,8 @@ std::string DiagnosticEngine::toJson() const {
     std::ostringstream os;
     os << "{\"diagnostics\":[";
     for (size_t i = 0; i < diagnostics_.size(); ++i) {
-        const auto& d = diagnostics_[i];
         if (i) os << ',';
-        os << "{\"severity\":\"" << severityToString(d.severity)
-           << "\",\"file\":\"" << jsonEscape(d.file)
-           << "\",\"line\":" << d.line
-           << ",\"column\":" << d.column
-           << ",\"code\":\"" << jsonEscape(d.code)
-           << "\",\"message\":\"" << jsonEscape(d.message) << '"';
-        if (!d.lint.empty()) os << ",\"lint\":\"" << jsonEscape(d.lint) << '"';
-        if (!d.details.empty()) {
-            os << ",\"details\":[";
-            for (size_t j = 0; j < d.details.size(); ++j) {
-                if (j) os << ',';
-                os << '"' << jsonEscape(d.details[j]) << '"';
-            }
-            os << ']';
-        }
-        os << '}';
+        os << jsonForDiagnostic(diagnostics_[i]);
     }
     os << "],\"error_count\":" << errorCount()
        << ",\"warning_count\":" << warningCount() << "}";
@@ -228,10 +287,35 @@ std::string DiagnosticEngine::toJson() const {
 
 std::string DiagnosticEngine::formatDiagnostic(const Diagnostic& d, int depth) const {
     const bool has_pos = !d.file.empty() && d.line > 0;
-    const std::string loc = has_pos ? d.file + ':' + std::to_string(d.line) + ": " : "";
-    const std::string lint = d.lint.empty() ? "" : "[" + d.lint + "] ";
     const size_t nl = d.message.find('\n');
     const std::string summary = nl == std::string::npos ? d.message : d.message.substr(0, nl);
+
+    if (mode_ == DiagnosticMode::Legacy) {
+        const std::string loc = d.file + ':' + std::to_string(d.line) + ':' +
+                                std::to_string(d.column) + ": ";
+        const std::string lint = d.lint.empty() ? "" : "[" + d.lint + "] ";
+        std::string out = loc + severityToString(d.severity) + " [" + d.code + "] " +
+                          lint + summary + '\n';
+        if (nl != std::string::npos) {
+            std::string rest = d.message.substr(nl + 1);
+            size_t pos = 0;
+            while (pos <= rest.size()) {
+                size_t end = rest.find('\n', pos);
+                out += "  " + rest.substr(pos, end == std::string::npos
+                                                   ? std::string::npos : end - pos) + '\n';
+                if (end == std::string::npos) break;
+                pos = end + 1;
+            }
+        }
+        for (const auto& detail : d.details) out += "  " + detail + '\n';
+        if (depth < 4) {
+            for (const auto& note : d.notes) out += formatDiagnostic(note, depth + 1);
+        }
+        return out;
+    }
+
+    const std::string loc = has_pos ? d.file + ':' + std::to_string(d.line) + ": " : "";
+    const std::string lint = d.lint.empty() ? "" : "[" + d.lint + "] ";
 
     // javac BasicDiagnosticFormatter: "%f:%l:%_%p%L%m", with the source excerpt
     // inserted right after the first line of the message (AFTER_SUMMARY).
@@ -268,7 +352,34 @@ std::string DiagnosticEngine::formatDiagnostic(const Diagnostic& d, int depth) c
 
 std::string DiagnosticEngine::toString() const {
     std::ostringstream os;
-    for (const auto& d : diagnostics_) {
+    bool compressed = false;
+    for (const auto& orig : diagnostics_) {
+        Diagnostic d = orig;
+        if (mode_ == DiagnosticMode::Compact) {
+            const std::string required = detailValue(orig.details, "required:");
+            const std::string found = detailValue(orig.details, "found:    ");
+            const std::string reason = detailValue(orig.details, "reason: ");
+            const bool type_mismatch = orig.code == "TYPE_MISMATCH" ||
+                (orig.code == "ARGUMENT_COUNT" && reason.find("argument mismatch") != std::string::npos);
+            if (type_mismatch && !required.empty() && !found.empty()) {
+                d.message = "incompatible types: " + found + " cannot be converted to " + required;
+                compressed = true;
+            }
+            std::vector<std::string> kept;
+            for (const auto& detail : orig.details) {
+                if (detail.compare(0, 8, "symbol: ") == 0 ||
+                    detail.compare(0, 10, "location: ") == 0) {
+                    kept.push_back(detail);
+                } else {
+                    compressed = true;
+                }
+            }
+            d.details = std::move(kept);
+            if (!orig.notes.empty()) {
+                compressed = true;
+                d.notes.clear();
+            }
+        }
         os << formatDiagnostic(d);
     }
     if (errorCount()) {
@@ -290,6 +401,10 @@ std::string DiagnosticEngine::toString() const {
     if (unchecked_notes_) {
         os << "Note: Some input files use unchecked or unsafe operations.\n"
            << "Note: Recompile with -Xlint:unchecked for details.\n";
+    }
+    if (compressed) {
+        os << "Note: Some messages have been simplified; recompile with "
+              "-Xdiags:verbose to get full output\n";
     }
     return os.str();
 }
