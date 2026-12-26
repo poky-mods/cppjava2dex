@@ -3,6 +3,7 @@
 #include "compiler/access_flags.hpp"
 
 #include <algorithm>
+#include <iostream>
 #include <sstream>
 
 namespace cj2d {
