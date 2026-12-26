@@ -5,8 +5,8 @@
 | Milestone | Scope | Acceptance criteria | Status |
 |---|---|---|---|
 | M0 — Research & CI infrastructure | Docs 01–10, AGENTS.md, CMake skeleton, differential workflows, fixtures, Python tooling | All docs present; workflows parse; fixture manifest valid; Python tools pass self-tests; zero local toolchain usage | ✅ Complete (Stage 1–2; static checks + parser self-test + differential harness pass locally; awaiting first CI run) |
-| M1 — Native C++ frontend | tree-sitter-java integration, AST, symbol/type resolution, sema, CLI, C++ unit tests | CI builds C++ frontend; parses + semantically checks all positive fixtures with zero false errors; reports expected diagnostics on all negative fixtures; uploads logs | 🚧 Implemented (Stage 3), awaiting CI build & fixture validation |
-| M2 — IR + DEX backend | Typed IR, desugaring, register allocation, DEX serializer, self-verifier | Generated DEX passes `verify_dex.py` + `dexdump`; differential report has zero `BLOCKING` diffs on core + java7 fixtures; runtime harness matches reference | 🚧 Implemented (Stage 4: IR lowering + canonical DEX serializer), awaiting CI differential validation |
+| M1 — Native C++ frontend | tree-sitter-java integration, AST, symbol/type resolution, sema, CLI, C++ unit tests | CI builds C++ frontend; parses + semantically checks all positive fixtures with zero false errors; reports expected diagnostics on all negative fixtures; uploads logs | ✅ Complete (CI green: 15/15 unit tests, fixture checks, Android stub jar check; javac-style diagnostics and `-Xlint` warnings) |
+| M2 — IR + DEX backend | Typed IR, desugaring, register allocation, DEX serializer, self-verifier | Generated DEX passes `verify_dex.py` + `dexdump`; differential report has zero `BLOCKING` diffs on core + java7 fixtures; runtime harness matches reference | 🚧 DEX verification clean (0 issues across 10 files); 1320 blocking differential diffs remain in id ordering, member sets, metadata, and annotations |
 | M3 — Java 8/11/17 features | Lambdas, default methods, `var`, records, sealed classes, pattern `instanceof`, switch expressions, text blocks | Differential gate extended to java8/java11/java17 fixture groups with zero blocking diffs | Pending |
 | M4 — Maven/AAR dependency resolver | POM parsing, transitive resolution, caching, JAR/AAR class-file index | Compiler resolves AndroidX/Material coordinates in CI and type-checks sources against external APIs; offline cached mode works | Pending |
 | M5 — Android JNI integration | JNI bridge, Java/Kotlin API, cancellation/progress, Android library build | CI builds `libcppjava2dex.so` for all ABIs and passes host JNI shim + Android unit tests | Pending |
@@ -54,11 +54,12 @@ Legend: ✅ supported / 🚧 in progress / ⬜ planned / ❌ out of scope.
 
 ## 5. Known discrepancies and issue log
 
-No CI results yet (no GitHub remote linked). This section is populated from actual differential reports after each CI run; entries record: fixture, difference category (`BLOCKING`/`ORDERING`/`OPTIMIZATION`/`EXPECTED_SYNTHETIC`), root cause, fix status, and CI run URL.
+Populated from actual differential reports after each CI run; entries record: fixture, difference category (`BLOCKING`/`ORDERING`/`OPTIMIZATION`/`EXPECTED_SYNTHETIC`), root cause, fix status, and CI run URL.
 
 | ID | Fixture | Category | Description | Root cause | Status |
 |---|---|---|---|---|---|
-| — | — | — | No discrepancies recorded yet | — | Awaiting first CI run |
+| D-01 | core, java7, java8, java11, java17 | BLOCKING | 1320 diffs dominated by `ids` (1062), `member_set` (83), `class_metadata` (63), `code_metadata` (59), `annotations` (25) | Native DEX id tables and class/annotation metadata are not yet canonicalized to javac+d8 output | Open (M2/M3) |
+| D-02 | all | — | 0 DEX verification issues across 10 files; frontend CI green (run 51944282015) | Proto interning, `const`/`goto` encodings, record class flags, qualified type resolution, note signature formatting fixed | Fixed |
 
 ## 6. Iteration protocol
 
