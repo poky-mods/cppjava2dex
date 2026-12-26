@@ -400,25 +400,31 @@ void TypeChecker::collectTypeDecl(const AstNode* decl, const Context& parent,
         ctor.return_type = makePrimitive("void");
         ctor.access_flags = flags::fromModifiers(decl->firstChild("modifiers")) | 0x10000;
         if (const AstNode* params = decl->fieldByName("parameters")) {
-            for (const auto& p : params->children) {
-                if (p->kind != "formal_parameter") continue;
-                TypeRef pt = resolveType(p->fieldByName("type"), ctx, false);
-                const AstNode* vd = p->firstChild("variable_declarator");
-                std::string name = vd && vd->fieldByName("name") ? vd->fieldByName("name")->text : "";
-                if (name.empty()) continue;
-                FieldInfo fi;
-                fi.owner = binary;
-                fi.name = name;
-                fi.type = pt;
-                fi.access_flags = 0x0001 | 0x0010;
-                ci.fields.push_back(fi);
-                ctor.params.push_back(pt);
-                MethodInfo acc;
-                acc.owner = binary;
-                acc.name = name;
-                acc.return_type = pt;
-                acc.access_flags = 0x0001;
-                ci.methods.push_back(acc);
+            const AstNode* list = params->kind == "formal_parameters" ? params : nullptr;
+            if (!list) list = findDescendant(params, "formal_parameters");
+            if (list) {
+                for (const auto& p : list->namedChildren()) {
+                    if (p->kind != "formal_parameter") continue;
+                    TypeRef pt = resolveType(p->fieldByName("type"), ctx, false);
+                    const AstNode* name_node = p->fieldByName("name");
+                    const AstNode* vd = p->firstChild("variable_declarator");
+                    if (!name_node && vd) name_node = vd->fieldByName("name");
+                    std::string name = name_node ? name_node->text : "";
+                    if (name.empty()) continue;
+                    FieldInfo fi;
+                    fi.owner = binary;
+                    fi.name = name;
+                    fi.type = pt;
+                    fi.access_flags = 0x0001 | 0x0010;
+                    ci.fields.push_back(fi);
+                    ctor.params.push_back(pt);
+                    MethodInfo acc;
+                    acc.owner = binary;
+                    acc.name = name;
+                    acc.return_type = pt;
+                    acc.access_flags = 0x0001;
+                    ci.methods.push_back(acc);
+                }
             }
         }
         ci.methods.push_back(ctor);
@@ -748,7 +754,24 @@ void TypeChecker::checkStatement(const AstNode* stmt, Context& ctx) {
         ctx.popScope();
     } else if (k == "statement") {
         for (const auto& c : stmt->namedChildren()) checkStatement(c, ctx);
-    } else if (k == "resource_specification" || k == "resource" ||
+    } else if (k == "resource") {
+        // A tree-sitter-java resource node declares its variable directly via
+        // the 'type' and 'name' fields (or references an existing variable).
+        const AstNode* value = stmt->fieldByName("value");
+        TypeRef init = value ? checkExpression(value, ctx) : TypeRef{};
+        const AstNode* name_node = stmt->fieldByName("name");
+        const AstNode* type_node = stmt->fieldByName("type");
+        if (name_node && type_node) {
+            TypeRef rt = resolveType(type_node, ctx, true);
+            if (value && isIncompatible(init, rt, ctx)) {
+                emit(value, "TYPE_MISMATCH", "incompatible resource initializer: expected " +
+                     rt.toString() + " but got " + init.toString());
+            }
+            ctx.addLocal({name_node->text, rt, static_cast<int>(ctx.scopes.size())});
+        } else if (name_node) {
+            checkExpression(name_node, ctx);
+        }
+    } else if (k == "resource_specification" ||
                k == "switch_block_statement_group") {
         for (const auto& c : stmt->namedChildren()) checkStatement(c, ctx);
     } else if (k == "parenthesized_expression" || k == "expression") {
@@ -764,9 +787,13 @@ TypeRef TypeChecker::inferObjectType(const AstNode* node, Context& ctx) {
     if (node->kind == "identifier") {
         std::string name = node->text;
         if (const LocalInfo* loc = ctx.findLocal(name)) return loc->type;
-        if (const ClassInfo* ci = symbols_.findClass(ctx.class_name)) {
-            for (const auto& f : ci->fields) {
-                if (f.name == name) return f.type;
+        // Fields of the current class and all enclosing classes are in scope
+        // for inner and anonymous classes.
+        for (auto it = ctx.enclosing_classes.rbegin(); it != ctx.enclosing_classes.rend(); ++it) {
+            if (const ClassInfo* ci = symbols_.findClass(*it)) {
+                for (const auto& f : ci->fields) {
+                    if (f.name == name) return f.type;
+                }
             }
         }
         std::string resolved = resolveClassName(name, ctx);
@@ -929,7 +956,10 @@ TypeRef TypeChecker::checkExpression(const AstNode* expr, Context& ctx) {
     }
     if (k == "instanceof_expression") {
         checkExpression(expr->fieldByName("left"), ctx);
-        resolveType(expr->fieldByName("right"), ctx, true);
+        TypeRef matched = resolveType(expr->fieldByName("right"), ctx, true);
+        if (const AstNode* binding = expr->fieldByName("name")) {
+            ctx.addLocal({binding->text, matched, static_cast<int>(ctx.scopes.size())});
+        }
         return makePrimitive("boolean");
     }
     if (k == "assignment_expression") {
@@ -979,10 +1009,18 @@ TypeRef TypeChecker::checkExpression(const AstNode* expr, Context& ctx) {
         ctx.pushScope();
         const AstNode* params = expr->fieldByName("parameters");
         if (params) {
-            for (const auto& c : params->namedChildren()) {
-                std::string pname = c->kind == "identifier" ? c->text :
-                    (c->fieldByName("name") ? c->fieldByName("name")->text : "");
-                if (!pname.empty()) ctx.addLocal({pname, TypeRef{}, 0});
+            if (params->kind == "identifier") {
+                ctx.addLocal({params->text, TypeRef{}, 0});
+            } else {
+                for (const auto& c : params->namedChildren()) {
+                    std::string pname = c->kind == "identifier" ? c->text :
+                        (c->fieldByName("name") ? c->fieldByName("name")->text : "");
+                    if (pname.empty()) {
+                        const AstNode* vd = c->firstChild("variable_declarator");
+                        if (vd && vd->fieldByName("name")) pname = vd->fieldByName("name")->text;
+                    }
+                    if (!pname.empty()) ctx.addLocal({pname, TypeRef{}, 0});
+                }
             }
         }
         if (const AstNode* body = expr->fieldByName("body")) {

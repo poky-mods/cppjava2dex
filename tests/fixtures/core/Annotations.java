@@ -7,7 +7,7 @@ import java.lang.annotation.Target;
 
 public class Annotations {
     @Retention(RetentionPolicy.RUNTIME)
-    @Target(ElementType.TYPE)
+    @Target({ElementType.TYPE, ElementType.METHOD})
     public @interface Marker {}
 
     @Retention(RetentionPolicy.RUNTIME)
