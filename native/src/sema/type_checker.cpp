@@ -282,6 +282,12 @@ TypeRef TypeChecker::resolveType(const AstNode* node, const Context& ctx, bool r
         return result;
     }
     const bool parameterized = hasTypeArguments(node);
+    if (report && raw.find("java.util") != std::string::npos) {
+        std::cerr << "RESOLVE DEBUG: raw=" << raw << " resolved=" << resolved
+                  << " node=" << node->kind << " parameterized=" << parameterized
+                  << " dims=" << dims << " generic=" << symbols_.isGenericClass(resolved)
+                  << std::endl;
+    }
     if (report) {
         checkDeprecatedType(node, resolved);
         if (!parameterized && dims == 0 &&
