@@ -26,5 +26,8 @@ jobs:
       - name: Run static checks
         run: python3 tools/ci_iteration.py --check
 
+      - name: Install pinned PyDex for DEX checks
+        run: python3 tools/install_pydex.py
+
       - name: Verify DEX tool self-tests
-        run: python3 tools/dex_inspect.py --self-test
+        run: python3 tools/verify_dex.py --self-test

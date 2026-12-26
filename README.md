@@ -2,7 +2,7 @@
 
 A native C++ Java-to-DEX compiler and Android build pipeline, designed to compile Android Java source directly into valid DEX files without a JDK, Gradle, or Java-based compiler at runtime — and to power real-time Java code intelligence in an Android IDE through the same native frontend.
 
-> **Status**: Stage 1 (research & architecture) complete; Stage 2 (CI differential infrastructure) in progress. No compiler binary is produced locally — see [AGENTS.md](AGENTS.md) for mandatory environment restrictions.
+> **Status**: Stages 1–2 complete; Stage 3 (native C++ frontend) implemented, awaiting CI build and fixture validation. No compiler binary is produced locally — see [AGENTS.md](AGENTS.md) for mandatory environment restrictions.
 
 ## Architecture at a glance
 
@@ -45,10 +45,17 @@ All toolchain setup and compilation occur **only** in GitHub Actions. Publish th
 
 ## Local (toolchain-independent) checks
 
+The DEX verifier and differential analyzer use [PyDex](https://github.com/poky-mods/pydex)
+(pure Python, MIT, pinned release v1.1.0 with SHA-256 verification); install it
+once with `python3 tools/install_pydex.py` (CI does this automatically). No JDK,
+Gradle, Android SDK/NDK or C++ compiler is invoked locally:
+
 ```sh
 python3 tools/ci_iteration.py --check
+python3 tools/verify_dex.py --self-test
 python3 tools/verify_dex.py <path/to/classes.dex>
-python3 tools/diff_dex.py <reference.dex> <native.dex> --json report.json --md report.md
+python3 tools/run_differential.py --reference <ref-dir> --native <native-dir> \
+  --manifest tests/fixtures/manifest.json --out <report-dir>
 ```
 
 ## License

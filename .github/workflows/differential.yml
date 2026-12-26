@@ -87,18 +87,19 @@ jobs:
       - name: Run C++ unit tests
         run: ctest --test-dir build/cmake --output-on-failure
 
-      - name: Download Android stub jar for API resolution (CI only)
+      - name: Set up Android SDK platform for API stubs (CI only)
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform stub jar
         run: |
-          python3 tools/ci_fetch_stubs.py \
-            --android-api "${ANDROID_API_LEVEL}" \
-            --out build/stubs
+          sdkmanager "platforms;android-${ANDROID_API_LEVEL}"
 
       - name: Compile fixtures with native compiler
         run: |
           python3 tools/ci_native.py \
             --compiler build/cmake/native/cppjava2dex \
             --manifest tests/fixtures/manifest.json \
-            --android-jar build/stubs/android.jar \
+            --android-jar "$ANDROID_HOME/platforms/android-${ANDROID_API_LEVEL}/android.jar" \
             --out build/native
 
       - name: Upload native artifacts
@@ -130,6 +131,9 @@ jobs:
         with:
           name: native-artifacts
           path: build/native
+
+      - name: Install pinned PyDex for DEX checks
+        run: python3 tools/install_pydex.py
 
       - name: Verify DEX structure and compare outputs
         run: |

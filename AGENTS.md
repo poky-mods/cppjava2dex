@@ -27,6 +27,11 @@ Permitted locally:
 4. Verify CI workflows in `.github/workflows/` are updated when adding new components or fixtures.
 5. Keep all third-party dependencies pinned and license-compatible (see `docs/04-dependencies.md`).
 
+## DEX checks
+
+- `tools/verify_dex.py` and `tools/diff_dex.py` are built on PyDex (`poky-mods/pydex`, pinned release v1.1.0, MIT), not a local parser; install the pinned wheel with `python3 tools/install_pydex.py` (CI does this in the static-checks and differential job C steps) before running them or `tools/run_differential.py`.
+- `tools/install_pydex.py` holds the single pin (version + wheel SHA-256); update it there when bumping PyDex.
+
 ## Note on publishing
 
 If no GitHub remote is linked in the working environment, the user must publish the project from Source Control before CI can run. Do not install or configure `git` remotes, tokens, or credentials in the local environment.

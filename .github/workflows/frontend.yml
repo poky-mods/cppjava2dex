@@ -34,11 +34,18 @@ jobs:
       - name: Unit tests
         run: ctest --test-dir build/frontend --output-on-failure
 
+      - name: Set up Android SDK platform for API stubs (CI only)
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform stub jar
+        run: sdkmanager "platforms;android-35"
+
       - name: Fixture-driven frontend checks
         run: |
           python3 tools/ci_frontend.py \
             --compiler build/frontend/native/cppjava2dex \
             --manifest tests/fixtures/manifest.json \
+            --android-jar "$ANDROID_HOME/platforms/android-35/android.jar" \
             --out build/frontend-logs
 
       - name: Upload frontend logs

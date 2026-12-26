@@ -45,7 +45,10 @@ target_include_directories(cj2d_json INTERFACE "${nlohmann_json_SOURCE_DIR}/sing
 target_compile_features(cj2d_json INTERFACE cxx_std_17)
 
 add_library(cj2d_doctest INTERFACE)
-target_include_directories(cj2d_doctest INTERFACE "${doctest_SOURCE_DIR}")
+target_include_directories(cj2d_doctest INTERFACE
+  "${doctest_SOURCE_DIR}"
+  "${doctest_SOURCE_DIR}/doctest"
+)
 
 add_subdirectory(native)
 

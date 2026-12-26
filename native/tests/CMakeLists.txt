@@ -1,0 +1,4 @@
+add_executable(cj2d_frontend_tests test_frontend.cpp)
+target_link_libraries(cj2d_frontend_tests PRIVATE cj2d_core cj2d_doctest)
+cj2d_apply_flags(cj2d_frontend_tests)
+add_test(NAME frontend_unit_tests COMMAND cj2d_frontend_tests)
