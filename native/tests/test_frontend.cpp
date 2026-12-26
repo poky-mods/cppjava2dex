@@ -39,6 +39,7 @@ bool checkSource(const std::string& name, const std::string& code,
     TypeChecker checker(symbols, diag);
     checker.collectDeclarations(units);
     checker.checkUnits(units);
+    INFO("diagnostics: " << diag.toJson());
     return !diag.hasErrors();
 }
 
