@@ -652,7 +652,7 @@ void TypeChecker::checkStatement(const AstNode* stmt, Context& ctx) {
             ctx.addLocal({name, declared, static_cast<int>(ctx.scopes.size())});
         }
     } else if (k == "expression_statement") {
-        for (const auto& c : stmt->namedChildren()) checkExpression(c.get(), ctx);
+        for (const auto& c : stmt->namedChildren()) checkExpression(c, ctx);
     } else if (k == "return_statement") {
         if (const AstNode* val = stmt->firstChild("expression")) {
             TypeRef vt = checkExpression(val, ctx);
@@ -666,7 +666,7 @@ void TypeChecker::checkStatement(const AstNode* stmt, Context& ctx) {
         for (const auto& c : stmt->namedChildren()) {
             if (c->kind == "block" || c->kind == "expression" || c->kind == "statement" ||
                 c->kind == "parenthesized_expression") {
-                checkStatement(c.get(), ctx);
+                checkStatement(c, ctx);
             }
         }
     } else if (k == "for_statement") {
@@ -674,9 +674,9 @@ void TypeChecker::checkStatement(const AstNode* stmt, Context& ctx) {
         for (const auto& c : stmt->namedChildren()) {
             if (c->kind == "local_variable_declaration" || c->kind == "expression_statement" ||
                 c->kind == "update_expression" || c->kind == "block") {
-                checkStatement(c.get(), ctx);
+                checkStatement(c, ctx);
             } else if (c->kind == "expression") {
-                checkExpression(c.get(), ctx);
+                checkExpression(c, ctx);
             }
         }
         ctx.popScope();
@@ -686,19 +686,19 @@ void TypeChecker::checkStatement(const AstNode* stmt, Context& ctx) {
         std::string name = stmt->fieldByName("name") ? stmt->fieldByName("name")->text : "";
         ctx.addLocal({name, lt, static_cast<int>(ctx.scopes.size())});
         for (const auto& c : stmt->namedChildren()) {
-            if (c->kind == "expression" || c->kind == "block") checkStatement(c.get(), ctx);
+            if (c->kind == "expression" || c->kind == "block") checkStatement(c, ctx);
         }
         ctx.popScope();
     } else if (k == "try_statement" || k == "try_with_resources_statement") {
         ctx.pushScope();
         for (const auto& c : stmt->namedChildren()) {
             if (c->kind == "resource_specification" || c->kind == "local_variable_declaration") {
-                checkStatement(c.get(), ctx);
+                checkStatement(c, ctx);
             }
         }
         for (const auto& c : stmt->namedChildren()) {
             if (c->kind == "block" || c->kind == "catch_clause" || c->kind == "finally_clause") {
-                checkStatement(c.get(), ctx);
+                checkStatement(c, ctx);
             }
         }
         ctx.popScope();
@@ -718,7 +718,7 @@ void TypeChecker::checkStatement(const AstNode* stmt, Context& ctx) {
                 std::string name = c->fieldByName("name") ? c->fieldByName("name")->text : "";
                 ctx.addLocal({name, ct, static_cast<int>(ctx.scopes.size())});
             } else if (c->kind == "block") {
-                checkBlock(c.get(), ctx);
+                checkBlock(c, ctx);
             }
         }
         ctx.popScope();
@@ -729,25 +729,25 @@ void TypeChecker::checkStatement(const AstNode* stmt, Context& ctx) {
         for (const auto& c : stmt->namedChildren()) {
             if (c->kind == "block" || c->kind == "statement" || c->kind == "expression" ||
                 c->kind == "switch_block" || c->kind == "switch_rule") {
-                checkStatement(c.get(), ctx);
+                checkStatement(c, ctx);
             } else if (c->kind == "expression") {
-                checkExpression(c.get(), ctx);
+                checkExpression(c, ctx);
             }
         }
         ctx.popScope();
     } else if (k == "throw_statement") {
-        for (const auto& c : stmt->namedChildren()) checkExpression(c.get(), ctx);
+        for (const auto& c : stmt->namedChildren()) checkExpression(c, ctx);
     } else if (k == "switch_block" || k == "switch_rule") {
         ctx.pushScope();
         for (const auto& c : stmt->namedChildren()) {
-            checkStatement(c.get(), ctx);
+            checkStatement(c, ctx);
         }
         ctx.popScope();
     } else if (k == "statement") {
-        for (const auto& c : stmt->namedChildren()) checkStatement(c.get(), ctx);
+        for (const auto& c : stmt->namedChildren()) checkStatement(c, ctx);
     } else if (k == "resource_specification" || k == "resource" ||
                k == "switch_block_statement_group") {
-        for (const auto& c : stmt->namedChildren()) checkStatement(c.get(), ctx);
+        for (const auto& c : stmt->namedChildren()) checkStatement(c, ctx);
     } else if (k == "parenthesized_expression" || k == "expression") {
         checkExpression(stmt, ctx);
     } else if (k == "class_declaration" || k == "interface_declaration" ||
@@ -809,7 +809,7 @@ TypeRef TypeChecker::checkExpression(const AstNode* expr, Context& ctx) {
     }
     if (k == "class_literal") return makeClassType("java.lang.Class");
     if (k == "parenthesized_expression") {
-        for (const auto& c : expr->namedChildren()) return checkExpression(c.get(), ctx);
+        for (const auto& c : expr->namedChildren()) return checkExpression(c, ctx);
         return unknown;
     }
     if (k == "identifier") return inferObjectType(expr, ctx);
@@ -902,13 +902,13 @@ TypeRef TypeChecker::checkExpression(const AstNode* expr, Context& ctx) {
         elem.descriptor = descriptorOf(elem);
         for (const auto& c : expr->namedChildren()) {
             if (c->kind == "expression" || c->kind == "array_initializer") {
-                checkExpression(c.get(), ctx);
+                checkExpression(c, ctx);
             }
         }
         return elem;
     }
     if (k == "array_initializer") {
-        for (const auto& c : expr->namedChildren()) checkExpression(c.get(), ctx);
+        for (const auto& c : expr->namedChildren()) checkExpression(c, ctx);
         return unknown;
     }
     if (k == "array_access") {
@@ -994,12 +994,12 @@ TypeRef TypeChecker::checkExpression(const AstNode* expr, Context& ctx) {
     }
     if (k == "switch_expression") {
         for (const auto& c : expr->namedChildren()) {
-            if (c->kind == "expression" || c->kind == "switch_block") checkStatement(c.get(), ctx);
+            if (c->kind == "expression" || c->kind == "switch_block") checkStatement(c, ctx);
         }
         return unknown;
     }
     // Generic fallback for any other expression node.
-    for (const auto& c : expr->namedChildren()) checkExpression(c.get(), ctx);
+    for (const auto& c : expr->namedChildren()) checkExpression(c, ctx);
     return unknown;
 }
 

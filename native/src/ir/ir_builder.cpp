@@ -93,7 +93,7 @@ private:
 
     void lowerBlock(const AstNode* node) {
         if (!node) return;
-        for (const auto& c : node->namedChildren()) lowerStmt(c.get());
+        for (const auto& c : node->namedChildren()) lowerStmt(c);
     }
 
     void lowerStmt(const AstNode* stmt) {
@@ -118,7 +118,7 @@ private:
                 }
             }
         } else if (k == "expression_statement") {
-            for (const auto& c : stmt->namedChildren()) lowerExpr(c.get());
+            for (const auto& c : stmt->namedChildren()) lowerExpr(c);
         } else if (k == "return_statement") {
             Instr ins;
             ins.op = Op::Return;
@@ -191,10 +191,10 @@ private:
                    k == "switch_statement" || k == "synchronized_statement") {
             if (const AstNode* blk = stmt->fieldByName("body")) lowerStmt(blk);
             for (const auto& c : stmt->namedChildren()) {
-                if (c->kind == "block" && c.get() != stmt->fieldByName("body")) lowerStmt(c.get());
+                if (c->kind == "block" && c != stmt->fieldByName("body")) lowerStmt(c);
             }
         } else if (k == "statement" || k == "parenthesized_expression" || k == "expression") {
-            for (const auto& c : stmt->namedChildren()) lowerStmt(c.get());
+            for (const auto& c : stmt->namedChildren()) lowerStmt(c);
         }
     }
 
@@ -235,7 +235,7 @@ private:
             return emit(std::move(ins)).dst;
         }
         if (k == "parenthesized_expression") {
-            for (const auto& c : expr->namedChildren()) return lowerExpr(c.get());
+            for (const auto& c : expr->namedChildren()) return lowerExpr(c);
             return -1;
         }
         if (k == "identifier") {
@@ -311,7 +311,7 @@ private:
             std::vector<int> argv;
             if (args) {
                 for (const auto& a : args->namedChildren()) {
-                    int r = lowerExpr(a.get());
+                    int r = lowerExpr(a);
                     argv.push_back(r >= 0 ? r : emitConstZero());
                 }
             }
@@ -366,7 +366,7 @@ private:
             std::vector<int> argv{obj};
             if (args) {
                 for (const auto& a : args->namedChildren()) {
-                    int r = lowerExpr(a.get());
+                    int r = lowerExpr(a);
                     argv.push_back(r >= 0 ? r : emitConstZero());
                 }
             }
