@@ -38,7 +38,12 @@ if(EXISTS "${tree_sitter_java_SOURCE_DIR}/src/scanner.c")
 endif()
 cj2d_apply_flags(cj2d_ts_java)
 
-add_library(cj2d_miniz STATIC "${miniz_SOURCE_DIR}/miniz.c")
+add_library(cj2d_miniz STATIC
+  "${miniz_SOURCE_DIR}/miniz.c"
+  "${miniz_SOURCE_DIR}/miniz_zip.c"
+  "${miniz_SOURCE_DIR}/miniz_tinfl.c"
+  "${miniz_SOURCE_DIR}/miniz_tdef.c"
+)
 target_include_directories(cj2d_miniz PUBLIC
   "${miniz_SOURCE_DIR}"
   "${CMAKE_CURRENT_SOURCE_DIR}/native/compat"
