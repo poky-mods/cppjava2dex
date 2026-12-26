@@ -524,7 +524,10 @@ void TypeChecker::checkTypeDecl(const AstNode* decl, Context& ctx) {
     if (!decl || !isTypeDeclKind(decl->kind)) return;
     const AstNode* name_node = decl->fieldByName("name");
     std::string simple = name_node ? name_node->text : "";
-    std::string binary = ctx.class_name.empty() ? simple : ctx.class_name + "$" + simple;
+    std::string pkg = ctx.unit ? ctx.unit->package : "";
+    std::string binary = ctx.class_name.empty()
+        ? (pkg.empty() ? simple : pkg + "." + simple)
+        : ctx.class_name + "$" + simple;
     const ClassInfo* ci = symbols_.findClass(binary);
     Context inner = ctx;
     inner.class_name = binary;
@@ -582,8 +585,10 @@ void TypeChecker::checkTypeDecl(const AstNode* decl, Context& ctx) {
                 for (const auto& p : params->children) {
                     if (p->kind != "formal_parameter" && p->kind != "spread_parameter") continue;
                     TypeRef pt = resolveType(p->fieldByName("type"), body_ctx, true);
+                    const AstNode* pname_node = p->fieldByName("name");
                     const AstNode* vd = p->firstChild("variable_declarator");
-                    std::string pname = vd && vd->fieldByName("name") ? vd->fieldByName("name")->text : "";
+                    if (!pname_node && vd) pname_node = vd->fieldByName("name");
+                    std::string pname = pname_node ? pname_node->text : "";
                     body_ctx.addLocal({pname, pt, 0});
                 }
             }
