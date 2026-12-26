@@ -13,12 +13,18 @@ include(CompilerFlags)
 # developer explicitly opts into a toolchain-enabled build).
 include(third_party/deps.cmake)
 
-FetchContent_MakeAvailable(tree_sitter tree_sitter_java miniz pugixml nlohmann_json doctest)
+# Populate sources only: upstream CMakeLists (notably tree-sitter-java's
+# parser.c regeneration rule requiring the tree-sitter CLI) is intentionally
+# not executed. All third-party targets below are defined locally.
+foreach(_dep tree_sitter tree_sitter_java miniz pugixml nlohmann_json doctest)
+  string(TOLOWER "${_dep}" _dep_lc)
+  FetchContent_GetProperties(${_dep})
+  if(NOT ${_dep_lc}_POPULATED)
+    FetchContent_Populate(${_dep})
+  endif()
+endforeach()
 
 # --- Normalize third-party targets into a consistent set of CMake targets ---
-if(NOT TARGET tree-sitter)
-  add_subdirectory("${tree_sitter_SOURCE_DIR}/lib" "${CMAKE_BINARY_DIR}/ts-runtime" EXCLUDE_FROM_ALL)
-endif()
 
 add_library(cj2d_ts_runtime STATIC "${tree_sitter_SOURCE_DIR}/lib/src/lib.c")
 target_include_directories(cj2d_ts_runtime PUBLIC "${tree_sitter_SOURCE_DIR}/lib/include")
@@ -33,7 +39,10 @@ endif()
 cj2d_apply_flags(cj2d_ts_java)
 
 add_library(cj2d_miniz STATIC "${miniz_SOURCE_DIR}/miniz.c")
-target_include_directories(cj2d_miniz PUBLIC "${miniz_SOURCE_DIR}")
+target_include_directories(cj2d_miniz PUBLIC
+  "${miniz_SOURCE_DIR}"
+  "${CMAKE_CURRENT_SOURCE_DIR}/native/compat"
+)
 cj2d_apply_flags(cj2d_miniz)
 
 add_library(cj2d_pugixml STATIC "${pugixml_SOURCE_DIR}/src/pugixml.cpp")

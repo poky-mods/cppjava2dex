@@ -30,7 +30,6 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
-          cache: none
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
