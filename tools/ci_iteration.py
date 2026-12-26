@@ -133,6 +133,8 @@ def check_workflows(errors: List[str]) -> int:
                 errors.append(f"{wf}: references missing tool {m.group(1)}")
         if "android-actions/setup-android" in text or re.search(r"\bsdkmanager\b", text):
             errors.append(f"{wf}: use the preinstalled runner Android SDK, not setup-android/sdkmanager")
+        if re.search(r"apt-get\s+install\b.*\b(cmake|ninja-build|g\+\+-13)\b", text):
+            errors.append(f"{wf}: use the preinstalled runner C++ toolchain, not apt-get install")
     return len(workflows)
 
 

@@ -39,8 +39,18 @@ void putUleb(std::vector<uint8_t>& out, uint32_t v) {
 
 std::string typeDescriptor(const std::string& binary_name) {
     std::string s = binary_name;
+    size_t lt = s.find('<');
+    if (lt != std::string::npos) s.erase(lt);
     std::replace(s.begin(), s.end(), '.', '/');
     return "L" + s + ";";
+}
+
+// IR field/method references record the owner as a canonical binary name;
+// DEX id tables require a type descriptor. Accept either form.
+std::string asDescriptor(const std::string& type) {
+    if (type.empty()) return type;
+    if (type[0] == 'L' || type[0] == '[' || type.size() == 1) return type;
+    return typeDescriptor(type);
 }
 
 std::string shortyOf(const std::string& ret, const std::vector<std::string>& params) {
@@ -275,9 +285,9 @@ struct Builder {
                             auto arrow = ins.str.find("->");
                             auto colon = ins.str.rfind(':');
                             if (arrow != std::string::npos && colon != std::string::npos && colon > arrow) {
-                                internField({ins.str.substr(0, arrow),
+                                internField({asDescriptor(ins.str.substr(0, arrow)),
                                              ins.str.substr(arrow + 2, colon - arrow - 2),
-                                             ins.str.substr(colon + 1)});
+                                             asDescriptor(ins.str.substr(colon + 1))});
                             }
                             break;
                         }
@@ -286,7 +296,7 @@ struct Builder {
                             auto paren = ins.str.find('(', arrow);
                             if (arrow != std::string::npos && paren != std::string::npos) {
                                 std::string desc = ins.str.substr(paren);
-                                internMethod({ins.str.substr(0, arrow),
+                                internMethod({asDescriptor(ins.str.substr(0, arrow)),
                                               ins.str.substr(arrow + 2, paren - arrow - 2),
                                               parseDescriptorReturn(desc),
                                               parseDescriptorParams(desc)});
@@ -432,9 +442,9 @@ struct Builder {
                 auto colon = in.str.rfind(':');
                 FieldKey fk;
                 if (arrow != std::string::npos && colon != std::string::npos) {
-                    fk = {in.str.substr(0, arrow),
+                    fk = {asDescriptor(in.str.substr(0, arrow)),
                           in.str.substr(arrow + 2, colon - arrow - 2),
-                          in.str.substr(colon + 1)};
+                          asDescriptor(in.str.substr(colon + 1))};
                 }
                 uint32_t idx = fid(fk);
                 bool is_obj = fk.type == "Ljava/lang/Object;" || (!fk.type.empty() && fk.type[0] == 'L');
@@ -464,7 +474,8 @@ struct Builder {
                 MethodKey mk;
                 if (arrow != std::string::npos && paren != std::string::npos) {
                     std::string desc = in.str.substr(paren);
-                    mk = {in.str.substr(0, arrow), in.str.substr(arrow + 2, paren - arrow - 2),
+                    mk = {asDescriptor(in.str.substr(0, arrow)),
+                          in.str.substr(arrow + 2, paren - arrow - 2),
                           parseDescriptorReturn(desc), parseDescriptorParams(desc)};
                 }
                 uint32_t idx = mid(mk);

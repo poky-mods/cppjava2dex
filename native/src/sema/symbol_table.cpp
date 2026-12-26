@@ -62,6 +62,8 @@ std::string descriptorOf(const TypeRef& t) {
         return "Ljava/lang/Object;";
     }
     std::string binary = t.name;
+    size_t lt = binary.find('<');
+    if (lt != std::string::npos) binary.erase(lt);
     std::replace(binary.begin(), binary.end(), '.', '/');
     return "L" + binary + ";";
 }

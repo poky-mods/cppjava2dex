@@ -13,7 +13,6 @@ env:
   JAVA_VERSION: '17'
   ANDROID_API_LEVEL: '35'
   BUILD_TOOLS_VERSION: '35.0.0'
-  CMAKE_VERSION: '3.28.6'
 
 jobs:
   # -------------------------------------------------------------------------
@@ -73,11 +72,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install native build tools (CI only)
+      - name: Verify preinstalled C++ toolchain
         run: |
-          sudo apt-get update -y
-          sudo apt-get install -y --no-install-recommends cmake ninja-build g++-13 ca-certificates
-          sudo update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-13 100
+          cmake --version
+          ninja --version
+          g++ --version
+          cmake_ver="$(cmake --version | sed -n '1s/.* \([0-9][0-9.]*\).*/\1/p')"
+          if [ "$(printf '%s\n%s\n' 3.22 "$cmake_ver" | sort -V | head -n1)" != 3.22 ]; then
+            echo "Preinstalled CMake $cmake_ver is older than required 3.22" >&2
+            exit 1
+          fi
 
       - name: Configure CMake
         run: |

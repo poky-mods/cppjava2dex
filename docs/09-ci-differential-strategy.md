@@ -44,7 +44,7 @@ Additional workflow `.github/workflows/static-checks.yml` runs toolchain-indepen
 
 Pinning is essential: D8/R8 output changes between build-tools versions, so differential comparisons are only meaningful with fixed versions on both sides.
 
-GitHub-hosted `ubuntu-24.04` runners already include the Android SDK at `$ANDROID_HOME` (`/usr/local/lib/android/sdk`) with `platforms;android-35` and `build-tools;35.0.0`, as well as JDK 17, CMake, Ninja and GCC 13. Workflows verify the expected SDK paths and fail fast if a component is missing; they never run `android-actions/setup-android` or `sdkmanager` to reinstall what the image provides.
+GitHub-hosted `ubuntu-24.04` runners already include the Android SDK at `$ANDROID_HOME` (`/usr/local/lib/android/sdk`) with `platforms;android-35` and `build-tools;35.0.0`, as well as JDK 17, CMake 3.28.x, Ninja and GCC 13. Workflows verify the expected SDK paths and preinstalled C++ toolchain versions (CMake >= 3.22) and fail fast if a component is missing; they never run `android-actions/setup-android`, `sdkmanager`, or `apt-get install cmake/ninja/g++` to reinstall what the image provides.
 
 ## 4. Reference pipeline (Job A)
 

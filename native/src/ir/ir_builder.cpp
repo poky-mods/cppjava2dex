@@ -353,6 +353,8 @@ private:
         if (k == "object_creation_expression") {
             const AstNode* type_node = expr->fieldByName("type");
             std::string raw = type_node ? type_node->text : "";
+            size_t lt = raw.find('<');
+            if (lt != std::string::npos) raw.erase(lt);
             std::string resolved = symbols_.resolveTypeName(raw, ci_.package, {}, false,
                                                             {ci_.binary_name});
             Instr ni;
